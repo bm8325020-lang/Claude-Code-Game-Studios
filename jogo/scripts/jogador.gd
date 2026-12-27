@@ -337,6 +337,7 @@ func _visivel_para(peer: int) -> bool:
 
 func _monta_modelo() -> void:
 	modelo = Anims.boneco(Anims.JOGADOR)  # personagem fixo por enquanto (editor de personagem: depois)
+	Gente.veste(modelo, "jogador")
 	add_child(modelo)
 	anim = AnimationPlayer.new()
 	anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # avançado em _process

@@ -89,6 +89,7 @@ static func boneco(nome: String) -> Node3D:
 	var h: float = 0.0
 	for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
 		h = maxf(h, (mi.transform * mi.get_aabb()).end.y)
+		mi.set_meta("sem_estilo", true)  # 27/12: gente com roupa e pele de verdade (o Estilo deixava de massinha)
 	var esq: Skeleton3D = r.find_children("*", "Skeleton3D", true, false)[0]
 	if esq.get_parent() != r:  # glb do Blender: nó do objeto em cima do esqueleto; as trilhas querem "Skeleton3D:..."
 		var pai: Node = esq.get_parent()

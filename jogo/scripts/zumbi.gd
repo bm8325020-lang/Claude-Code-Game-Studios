@@ -414,7 +414,7 @@ func _ready() -> void:
 	if not Rede.servidor_sem_tela:
 		anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL  # avançada em _process
 		if humano():
-			_suja(-1, Color(0.22, 0.22, 0.25))  # roupa preta dos Corvos, sem cabeça torta nem sujeira
+			Gente.veste(modelo, "amigo" if amigavel else "corvo", String(name))
 			Anims.poe_mochila(modelo)
 			var nome := Label3D.new()
 			nome.text = _rotulo()
@@ -746,7 +746,7 @@ void fragment() {
 }"""
 
 
-func _suja(tom: int, cor: Color = Color.WHITE) -> void:
+func _suja(tom: int) -> void:
 	if Rede.servidor_sem_tela:
 		return
 	var suj: Texture2D = load("res://assets/texturas/sujeira.jpg")
@@ -758,16 +758,16 @@ func _suja(tom: int, cor: Color = Color.WHITE) -> void:
 			if not orig is BaseMaterial3D:
 				continue
 			var chave: String = "%d_%d" % [orig.get_instance_id(), tom]
-			if tom >= 0 and (orig as BaseMaterial3D).albedo_texture:
+			if (orig as BaseMaterial3D).albedo_texture:
 				if not _peles.has(chave):
 					_peles[chave] = _infectado(orig, tom)
 				mi.set_surface_override_material(i, _peles[chave])
 				continue
 			if not _peles.has(chave):
 				var m: BaseMaterial3D = (orig as BaseMaterial3D).duplicate()
-				m.albedo_color = m.albedo_color * (TINTAS[tom] if tom >= 0 else cor)
+				m.albedo_color = m.albedo_color * TINTAS[tom]
 				m.roughness = maxf(m.roughness, 0.85)
-				m.detail_enabled = tom >= 0
+				m.detail_enabled = true
 				m.detail_albedo = suj
 				m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
 				m.detail_uv_layer = BaseMaterial3D.DETAIL_UV_1

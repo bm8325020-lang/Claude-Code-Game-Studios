@@ -14,7 +14,7 @@ const BRANCAS: Dictionary = {
 	"taco": {"modelo": "res://assets/sketchfab/taco.glb", "ponta": Vector3(0, 0, 1), "tam": 0.86,
 		"vel": 0.8, "dano": [35, 35, 50], "alcance": 2.0, "empurra": 2.6, "som": "impactPunch_heavy_000"},
 	# 31/10 (print do dono): taco com pregos e arame farpado (Blender: tools/blender/ruinas.py taco_pregos)
-	"taco_pregos": {"modelo": "res://assets/armas/taco_pregos.glb", "ponta": Vector3(0, 1, 0), "tam": 0.86,
+	"taco_pregos": {"modelo": "res://assets/armas/taco_pregos.glb", "ponta": Vector3(0, 1, 0), "tam": 0.86, "cor": Color(0.46, 0.4, 0.33),
 		"vel": 0.78, "dano": [40, 40, 60], "alcance": 2.0, "empurra": 2.8, "som": "impactPunch_heavy_001"},
 	# 06/11 (dono): na história você começa só no soco; "roubado" de propósito (zumbi é forte): rápido, longe, empurra muito
 	"punhos": {"modelo": "", "ponta": Vector3(0, 0, 1), "tam": 0.14,
@@ -65,7 +65,11 @@ static func modelo(tipo: String) -> Node3D:
 	for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
 			var mat := mi.mesh.surface_get_material(i) as BaseMaterial3D
-			if mat and mat.metallic > 0.6:  # metal puro fica preto sem reflexo de céu
+			if mat and d.has("cor") and mat.albedo_color.get_luminance() > 0.45:  # madeira nova demais: suja e envelhece
+				var velha := mat.duplicate() as BaseMaterial3D
+				velha.albedo_color *= d.cor as Color
+				mi.set_surface_override_material(i, velha)
+			elif mat and mat.metallic > 0.6:  # metal puro fica preto sem reflexo de céu
 				var cp := mat.duplicate() as BaseMaterial3D
 				cp.metallic = 0.35
 				mi.set_surface_override_material(i, cp)

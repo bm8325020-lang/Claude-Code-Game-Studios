@@ -116,10 +116,11 @@ func _repassa(c: Dictionary, p: PackedByteArray) -> void:
 	var para: int = p.decode_s32(0)
 	p.encode_s32(0, c.id)
 	if c.id != 1:
-		s.host.ws.put_packet(p)
+		if s.host.ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			s.host.ws.put_packet(p)
 		return
 	for id: int in s.membros:
-		if id != 1 and (para == 0 or para == id or (para < 0 and id != -para)):
+		if id != 1 and (para == 0 or para == id or (para < 0 and id != -para)) and s.membros[id].ws.get_ready_state() == WebSocketPeer.STATE_OPEN:
 			s.membros[id].ws.put_packet(p)
 
 

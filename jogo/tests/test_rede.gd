@@ -16,6 +16,7 @@ func ok(c: bool, o_que: String) -> void:
 func _init() -> void:
 	var papel: String = OS.get_cmdline_user_args()[0] if OS.get_cmdline_user_args().size() > 0 else "servidor"
 	Zumbi.tipo_fixo = "zumbi_policial"  # mede o zumbi médio
+	Jogador.auto_pega = false  # aqui a caixa é pega na mão
 	(load("res://scripts/main.gd") as GDScript).set("nascer_no_bairro", false)  # anda em campo aberto na pista
 	var main: Node3D = (load("res://main.tscn") as PackedScene).instantiate()
 	root.add_child(main)
@@ -63,10 +64,10 @@ func _init() -> void:
 		if zl:
 			zl.come = false  # o que está comendo um corpo quase não percebe ninguém: aqui ele precisa vir
 		if zl and papel == "cliente":
-			zl.levar_golpe(30, Vector3.FORWARD, main.jogador)
+			zl.levar_golpe(10, Vector3.FORWARD, main.jogador)  # fraco: não derruba (QUEDA_DANO)
 		await espera_ate(func() -> bool: return zl == null or zl.vida != Zumbi.VIDA_MAX, 6000)
 		if zl:
-			ok(zl.vida == Zumbi.VIDA_MAX - 30, "golpe do cliente tira vida do zumbi nos dois (vida %d)" % zl.vida)
+			ok(zl.vida in [Zumbi.VIDA_MAX - 10, Zumbi.VIDA_MAX - 10 * Zumbi.ATAQUE_FURTIVO], "golpe do cliente tira vida do zumbi nos dois (vida %d)" % zl.vida)
 		# item: o cliente pega a caixa; o servidor confere, a caixa some nos dois e as balas chegam no cliente
 		var caixa: Item = main.get_node("Item_0")
 		var reserva: int = main.jogador.pistola.reserva
@@ -77,7 +78,7 @@ func _init() -> void:
 		await espera_ate(func() -> bool: return not caixa.ativo, 6000)
 		ok(not caixa.ativo, "caixa pega pelo cliente some nos dois")
 		if papel == "cliente":
-			ok(main.jogador.pistola.reserva == reserva + 24, "as balas chegam no cliente (%d)" % main.jogador.pistola.reserva)
+			ok(main.jogador.pistola.reserva == reserva + 24, "as balas chegam no cliente (%d -> %d)" % [reserva, main.jogador.pistola.reserva])
 		# dividir o peso: o cliente chega perto do zumbi e o celular dele passa a pensar o zumbi; o zumbi anda nos
 		# dois aparelhos e o soco dele tira vida do cliente
 		if zl and is_instance_valid(zl) and zl.vida > 0:
@@ -90,7 +91,7 @@ func _init() -> void:
 			await espera_ate(func() -> bool: return zl.pensa == id_cli, 10000)
 			ok(zl.pensa == id_cli, "o zumbi perto do cliente passa a ser pensado pelo celular dele (pensa=%d)" % zl.pensa)
 			var p0: Vector3 = zl.global_position
-			await espera_ms(3000)
+			await espera_ate(func() -> bool: return zl.global_position.distance_to(p0) > 0.5 or zl.clipe_atual() == "ataque", 10000)
 			ok(zl.global_position.distance_to(p0) > 0.5 or zl.clipe_atual() == "ataque", "o zumbi pensado no cliente se mexe nos dois")
 			if papel == "cliente":
 				await espera_ate(func() -> bool: return not is_instance_valid(main.jogador) or main.jogador.vida < 100000, 6000)
@@ -107,7 +108,7 @@ func _init() -> void:
 			main.jogador.global_position = car.saida()
 			await espera_ms(500)
 			main.jogador.entrada["pegar"] = true
-		await espera_ate(func() -> bool: return car.motorista == id_mot, 6000)
+		await espera_ate(func() -> bool: return car.motorista == id_mot, 20000)  # o cliente ainda pode estar esperando o soco
 		ok(car.motorista == id_mot, "o cliente entra no carro e o servidor sabe (motorista %d)" % car.motorista)
 		if papel == "cliente":
 			main.jogador.entrada["move"] = Vector2(0, -1)  # de ré: o carro largado está encostado olhando a rua

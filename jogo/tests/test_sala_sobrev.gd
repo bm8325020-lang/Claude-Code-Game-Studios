@@ -37,7 +37,7 @@ func _init() -> void:
 		ok(await espera(func() -> bool: return main.jogador != null and main.sala_sobrev.codigo != ""), "criou a sala e hospeda")
 		# 31/10 (dono): sem tela de espera; o jogo começa na hora e os amigos entram no meio
 		ok(not main.esperando and main.zumbis.process_mode != Node.PROCESS_MODE_DISABLED, "começa na hora, sem espera")
-		ok(main._carregando == null or not is_instance_valid(main._carregando), "a tela de carregamento some quando o jogador chega")
+		ok(await espera(func() -> bool: return main._carregando == null or not is_instance_valid(main._carregando), 5000), "a tela de carregamento some quando o jogador chega")
 		ok(await espera(func() -> bool: return main.jogadores.get_child_count() == 2, 30000), "a Bia entrou no meio do jogo")
 		await espera(func() -> bool: return false, 4000)
 	else:

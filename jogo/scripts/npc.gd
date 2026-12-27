@@ -26,6 +26,7 @@ func _ready() -> void:
 	if Rede.servidor_sem_tela:
 		return
 	var m: Node3D = Anims.boneco(Anims.JOGADOR)
+	Gente.veste(m, "amigo", String(name))
 	add_child(m)
 	var anim := AnimationPlayer.new()
 	m.add_child(anim)

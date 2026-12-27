@@ -72,6 +72,7 @@ func _monta() -> void:
 	if so_balcao:
 		return
 	var vendedor := Anims.boneco(Anims.JOGADOR)
+	Gente.veste(vendedor, "amigo", "vendedor")
 	vendedor.position = Vector3(0, 0, -0.75)
 	add_child(vendedor)
 	if not Rede.servidor_sem_tela:

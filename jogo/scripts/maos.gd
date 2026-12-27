@@ -31,26 +31,40 @@ const ANIMS: Dictionary = {
 }
 const MIRA_PISTOLA := Vector3(0.0, 0.02, 0.025)  # quanto a pistola vem para o centro/para perto mirando
 const OMBRO := Vector3(0.36, -0.5, 0.12)         # pivô dos cortes (atrás e abaixo, à direita da câmera)
-const CABO := Vector3(-0.04, 0.16, -0.58)         # onde fica o cabo, a partir do ombro (sai pela borda da tela)
-const LAMINA := Vector3(-0.32, 0.72, -0.62)      # para onde a lâmina aponta parada
+const CABO := Vector3(-0.08, 0.2, -0.62)         # onde fica o cabo, a partir do ombro (sai pela borda da tela)
+const LAMINA := Vector3(-0.3, 0.85, -0.3)      # para onde a lâmina aponta parada
 ## pegada própria (cabo, ponta) de armas grandes: taco na diagonal, cabo embaixo no meio, ponta subindo para a direita
-const POSE: Dictionary = {"taco_pregos": [Vector3(-0.2, -0.02, -0.5), Vector3(0.38, 0.82, -0.42)],
-	"taco": [Vector3(-0.2, -0.02, -0.5), Vector3(0.38, 0.82, -0.42)]}
-## giro do ombro (graus x sobe, y vai para a esquerda, z inclina) ao longo de cada golpe (fração do golpe)
+const POSE: Dictionary = {"taco_pregos": [Vector3(-0.1, 0.16, -0.62), Vector3(-0.12, 0.9, -0.36)],
+	"taco": [Vector3(-0.1, 0.16, -0.62), Vector3(-0.12, 0.9, -0.36)], "punhos": [Vector3(-0.1, 0.24, -0.6), Vector3(-0.45, 0.75, 0.5)]}
+## soco: quanto o punho vai para a frente (m, negativo = puxa) ao longo do golpe; direita, esquerda, direita forte
+const SOCO: Array = [[0.0, 0.0], [0.25, -0.1], [0.42, 0.27], [0.55, 0.22], [1.0, 0.0]]
+## cada golpe: [fração do golpe, onde a mão está (a partir da câmera), para onde a lâmina aponta]; começa e acaba na
+## pose parada. A lâmina passa pelo meio da tela no tempo do acerto; o braço vem sempre do cotovelo (COTOVELO)
 const CORTES: Array = [
-	[[0.0, Vector3.ZERO], [0.3, Vector3(8, -42, -22)], [0.4, Vector3(6, -46, -24)], [0.46, Vector3(-2, 12, 8)],
-		[0.56, Vector3(-14, 62, 26)], [0.75, Vector3(-8, 44, 16)], [1.0, Vector3.ZERO]],
-	[[0.0, Vector3.ZERO], [0.2, Vector3(-16, 52, 26)], [0.3, Vector3(-16, 54, 27)], [0.37, Vector3(4, 0, -4)],
-		[0.48, Vector3(26, -52, -30)], [0.7, Vector3(14, -30, -15)], [1.0, Vector3.ZERO]],
-	[[0.0, Vector3.ZERO], [0.3, Vector3(46, 10, -10)], [0.4, Vector3(52, 12, -10)], [0.45, Vector3(2, 5, 0)],
-		[0.56, Vector3(-48, 0, 6)], [0.76, Vector3(-30, 0, 0)], [1.0, Vector3.ZERO]],
+	[[0.3, Vector3(0.34, -0.12, -0.44), Vector3(0.7, 0.7, 0.1)], [0.38, Vector3(0.35, -0.1, -0.42), Vector3(0.78, 0.6, 0.2)],
+		[0.46, Vector3(0.12, -0.14, -0.6), Vector3(0.05, 0.45, -0.85)], [0.56, Vector3(-0.14, -0.22, -0.55), Vector3(-0.9, 0.15, -0.4)],
+		[0.72, Vector3(-0.1, -0.28, -0.52), Vector3(-0.85, 0.3, -0.3)]],
+	[[0.2, Vector3(-0.1, -0.12, -0.5), Vector3(-0.8, 0.6, -0.1)], [0.28, Vector3(-0.12, -0.1, -0.48), Vector3(-0.85, 0.55, 0.05)],
+		[0.37, Vector3(0.08, -0.15, -0.6), Vector3(-0.1, 0.4, -0.9)], [0.48, Vector3(0.3, -0.24, -0.55), Vector3(0.85, 0.05, -0.5)],
+		[0.66, Vector3(0.3, -0.28, -0.52), Vector3(0.6, 0.35, -0.5)]],
+	[[0.3, Vector3(0.18, 0.02, -0.45), Vector3(0.1, 0.9, 0.3)], [0.38, Vector3(0.18, 0.05, -0.42), Vector3(0.1, 0.8, 0.55)],
+		[0.45, Vector3(0.12, -0.06, -0.6), Vector3(0, 0.5, -0.85)], [0.55, Vector3(0.06, -0.24, -0.58), Vector3(-0.1, -0.12, -0.95)],
+		[0.74, Vector3(0.08, -0.26, -0.55), Vector3(-0.15, 0.05, -0.9)]],
 ]
+const COTOVELO := Vector3(0.38, -0.62, 0.05)
+
+const MAO: Mesh = preload("res://assets/sketchfab/fps/mao_fechada.res")
+const MAO_ESQ: Mesh = preload("res://assets/sketchfab/fps/mao_fechada_esq.res")
+const ANTEBRACO := Vector3(0.3, -0.45, 0.85)  # para onde o cotovelo fica, a partir da mão (pose parada)
 
 var alvo: Jogador
 var _pistola: Node3D
 var _ap_p: AnimationPlayer
 var _rigs: Dictionary = {}  # tipo de arma de fogo -> pacote (Node3D)
 var _ombro: Node3D
+var _pega: Node3D        # a arma branca com a mão nela
+var _parada: Transform3D  # onde ela fica sem golpe
+var _esquerda: Node3D  # punho esquerdo (só no soco)
 var _arma: String = ""
 var _ult_tiro: float = 99.0
 var _recarregando: bool = false
@@ -74,6 +88,10 @@ func _ready() -> void:
 	_ombro.position = OMBRO
 	_ombro.visible = false
 	add_child(_ombro)
+	_esquerda = Node3D.new()
+	_esquerda.position = Vector3(-OMBRO.x, OMBRO.y, OMBRO.z)
+	_esquerda.visible = false
+	add_child(_esquerda)
 	_monta_branca("facao")
 
 
@@ -86,14 +104,44 @@ func _monta_branca(tipo: String) -> void:
 	var x: Vector3 = (Vector3.BACK - z * z.dot(Vector3.BACK)).normalized()  # lado chato da lâmina para a câmera
 	pega.basis = Basis(x, z.cross(x), z)
 	pega.position = POSE[tipo][0] if POSE.has(tipo) else CABO
+	if tipo == "punhos":
+		pega.get_child(0).free()  # a caixinha de Armas é para o corpo visto de fora
+	_poe_mao(pega)
+	if tipo == "punhos" and _esquerda.get_child_count() == 0:
+		var esq := pega.duplicate() as Node3D
+		var m := esq.get_child(0) as MeshInstance3D
+		m.mesh = MAO_ESQ
+		var e := Basis.from_scale(Vector3(-1, 1, 1))  # espelha as duas transformações; a malha já vem espelhada
+		esq.transform = Transform3D(e * pega.basis * e, pega.position * Vector3(-1, 1, 1))
+		m.transform = Transform3D(e * m.basis * e, m.position * Vector3(-1, 1, 1))
+		_sem_sombra(esq)
+		_esquerda.add_child(esq)
+	_sem_sombra(pega)
 	_ombro.add_child(pega)
+	_pega = pega
+	_parada = pega.transform
 	for mi: MeshInstance3D in pega.find_children("*", "MeshInstance3D", true, false):
 		for i in mi.mesh.get_surface_count():
+			if mi.name == "Mao":
+				continue
 			var m := (mi.get_surface_override_material(i) if mi.get_surface_override_material(i) else mi.mesh.surface_get_material(i)).duplicate() as BaseMaterial3D
 			m.emission_enabled = true
 			m.emission = Color(0.08, 0.08, 0.09)  # lâmina escura: um mínimo de brilho para ler na tela
 			mi.set_surface_override_material(i, m)
-	_sem_sombra(pega)
+
+
+# mão fechada no cabo (tools/assets/mao_fechada.gd), girada em volta dele até o antebraço sair por baixo à direita
+func _poe_mao(pega: Node3D) -> void:
+	var fuzil: Node3D = _rigs["fuzil"]
+	var mao := MeshInstance3D.new()
+	mao.mesh = MAO
+	mao.name = "Mao"
+	for mi: MeshInstance3D in fuzil.find_children("*", "MeshInstance3D", true, false):
+		if mi.mesh.surface_get_material(0).resource_name == "arms":
+			mao.material_override = mi.mesh.surface_get_material(0)
+	var quer: Vector3 = pega.basis.inverse() * ANTEBRACO
+	mao.rotation.z = atan2(quer.x, -quer.y)
+	pega.add_child(mao)
 
 
 func _carrega(nome: String, olho: Vector3) -> Node3D:
@@ -104,10 +152,16 @@ func _carrega(nome: String, olho: Vector3) -> Node3D:
 			for a: StringName in lib.get_animation_list():
 				if String(a).contains("|"):
 					lib.rename_animation(a, String(a).get_slice("|", 1))
+	_sem_sombra(r)
 	add_child(r)
 	for mi: MeshInstance3D in r.find_children("*", "MeshInstance3D", true, false):
 		mi.visible = mi.skin != null  # o pacote traz céu, mira e fundo de vitrine: fica só o que tem esqueleto
-	_sem_sombra(r)
+		var m := mi.mesh.surface_get_material(0) as StandardMaterial3D
+		if m and m.resource_name == "lambert1":  # braço da submetralhadora: sem textura, cor de boneco -> manga e luva
+			m = m.duplicate()
+			m.albedo_color = Color(0.17, 0.16, 0.115)
+			m.roughness = 1.0
+			mi.material_override = m
 	var ap: AnimationPlayer = r.find_children("*", "AnimationPlayer", true, false)[0]
 	for a: StringName in ap.get_animation_list():
 		if "Idle" in a or "Walk" in a or "Run" in a or "Sprint" in a:
@@ -121,6 +175,7 @@ func _carrega(nome: String, olho: Vector3) -> Node3D:
 func _sem_sombra(n: Node) -> void:
 	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		g.set_meta("sem_estilo", true)  # 27/12: arma e braço com a textura deles (é o que mais aparece na tela)
 
 
 func _process(dt: float) -> void:
@@ -132,6 +187,7 @@ func _process(dt: float) -> void:
 		for t: String in _rigs:
 			(_rigs[t] as Node3D).visible = t == _arma
 		_ombro.visible = not Jogador.e_fogo(_arma)
+		_esquerda.visible = _arma == "punhos"
 		if Armas.e_branca(_arma):
 			_monta_branca(_arma)
 		_saca = 0.0
@@ -185,24 +241,59 @@ func _perto_parede(cam: CameraPrimeira) -> float:
 	return 0.0 if r.is_empty() else clampf(1.0 - (o.distance_to(r.position) - 0.25) / 0.45, 0.0, 1.0)
 
 
-# facão: parado respira de leve; correndo deita; golpe = corte em volta do ombro (CORTES)
+# facão/taco: parado respira de leve; correndo deita; golpe = a mão e a lâmina passam pelos pontos de CORTES
 func _facao_anima(dt: float) -> void:
 	_respira += dt
+	if _arma == "punhos":
+		_soco_anima(dt)
+		return
+	_ombro.position = OMBRO
 	var giro := Vector3(sin(_respira * 1.6) * 1.2, 0, 0)
 	if alvo.correndo:
-		giro = Vector3(-18, -8, 14)
+		giro = Vector3(-14.0 + sin(_respira * 11.0) * 4.0, -6, 12)
 	if alvo._golpe >= 0 and alvo._golpe_dur > 0.0:
-		var chaves: Array = CORTES[clampi(alvo._golpe, 0, CORTES.size() - 1)]
 		var t: float = clampf(alvo._golpe_t / alvo._golpe_dur, 0.0, 1.0)
-		for i in range(1, chaves.size()):
-			if t <= float(chaves[i][0]):
-				var t0: float = chaves[i - 1][0]
-				var u: float = smoothstep(0.0, 1.0, (t - t0) / maxf(float(chaves[i][0]) - t0, 0.001))
-				giro = (chaves[i - 1][1] as Vector3).lerp(chaves[i][1], u)
+		var aqui: Array = [0.0, _parada.origin + OMBRO, _parada.basis.z]
+		var chaves: Array = CORTES[clampi(alvo._golpe, 0, CORTES.size() - 1)]
+		for k: Array in chaves + [[1.0, aqui[1], aqui[2]]]:
+			if t <= float(k[0]):
+				var u: float = smoothstep(0.0, 1.0, (t - float(aqui[0])) / maxf(float(k[0]) - float(aqui[0]), 0.001))
+				var dir: Vector3 = (aqui[2] as Vector3).normalized().slerp((k[2] as Vector3).normalized(), u)
+				_segura((aqui[1] as Vector3).lerp(k[1], u), dir)
 				break
-		_ombro.rotation_degrees = giro  # golpe: sem suavizar, para o corte sair seco
+			aqui = k
+		_ombro.rotation_degrees = Vector3.ZERO  # golpe: sem suavizar, para o corte sair seco
 	else:
+		_pega.transform = _pega.transform.interpolate_with(_parada, 1.0 - exp(-14.0 * dt))
 		_ombro.rotation_degrees = _ombro.rotation_degrees.lerp(giro, 1.0 - exp(-10.0 * dt))
+
+
+# põe a mão em `onde` (a partir da câmera) com a lâmina para `dir` e o antebraço vindo do cotovelo
+func _segura(onde: Vector3, dir: Vector3) -> void:
+	var braco: Vector3 = COTOVELO - onde
+	var y: Vector3 = -(braco - dir * braco.dot(dir)).normalized()
+	var mao: Node3D = _pega.get_node("Mao")
+	_pega.transform = Transform3D(Basis(y.cross(dir), y, dir) * mao.basis.inverse(), onde - OMBRO)
+
+
+# soco: um punho de cada vez vai reto para a frente e para o meio da tela; correndo, os braços balançam
+func _soco_anima(dt: float) -> void:
+	var frente: float = 0.0
+	if alvo._golpe >= 0 and alvo._golpe_dur > 0.0:
+		var t: float = clampf(alvo._golpe_t / alvo._golpe_dur, 0.0, 1.0)
+		for i in range(1, SOCO.size()):
+			if t <= float(SOCO[i][0]):
+				frente = lerpf(SOCO[i - 1][1], SOCO[i][1], smoothstep(0.0, 1.0, (t - SOCO[i - 1][0]) / (SOCO[i][0] - SOCO[i - 1][0])))
+				break
+		if alvo._golpe == 2:
+			frente *= 1.25
+	var passo: float = sin(_respira * 11.0) * 0.07 if alvo.correndo else sin(_respira * 1.6) * 0.006
+	for lado: float in [1.0, -1.0]:
+		var n: Node3D = _ombro if lado > 0.0 else _esquerda
+		var f: float = frente if (alvo._golpe == 1) == (lado < 0.0) else minf(-frente * 0.2, 0.0)
+		var quer := Vector3((OMBRO.x - maxf(f, 0.0) * 0.55) * lado, OMBRO.y + maxf(f, 0.0) * 0.5 + passo * lado, OMBRO.z - f - passo * lado)
+		n.position = quer if alvo._golpe >= 0 else n.position.lerp(quer, 1.0 - exp(-14.0 * dt))
+		n.rotation = Vector3.ZERO
 
 
 # arma de fogo: tiro, recarga (no tempo da recarga da arma), andar/correr/parado com o pacote dela

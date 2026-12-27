@@ -41,7 +41,7 @@ func _ready() -> void:
 		add_child(no)
 		_papeis.append({"no": no, "vel": 0.0, "giro": Vector3(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2), _rng.randf_range(-3, 3)), "pos": Vector3.INF})
 	var papel := StandardMaterial3D.new()
-	papel.albedo_color = Color(0.82, 0.8, 0.72)
+	papel.albedo_color = Color(0.44, 0.42, 0.36)  # jornal velho e úmido (branco brilhava como luz)
 	papel.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var q := QuadMesh.new()
 	q.size = Vector2(0.24, 0.32)
