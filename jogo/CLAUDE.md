@@ -47,6 +47,13 @@ Ao mudar o que vai pela rede (RPC/sincronia): subir `Rede.VERSAO`.
   - Fotos: `tools/foto_vistas.gd -- saida.png "x,z,giro,olhar;..." [qualidade] [tempo]` (100 = dia, 600 = noite),
     foto_armas.gd, foto_golpes.gd. Peso: `tools/peso.gd -- 1 <trilha|mata|estacao_fora|corredor> so_total` (~150-180 chamadas).
     Suíte: `GODOT=$G SAIDA=pasta LIMITE=120 JUNTOS=3 bash tools/testa.sh`; rede: `tools/testa_rede.sh`.
+- ANIMAÇÕES E LUZ (27/12, dono: "não parece mod de GTA", "mude as animações dos zumbis e outros"): `Anims.MISTURA`/
+  `MISTURA_ZUMBI` = pernas de um clipe + braços de outro + tronco dobrado (5 andares, 4 corridas, 3 mortes, em
+  `Zumbi.VARIANTES`); pessoas sem KayKit nem golpes à mão (só "agachado_andar" usa as pernas da KayKit); clipes "_r" e
+  "longa_*" = arma longa com as duas mãos (`Jogador.e_longa`); `_no_lugar(ginga)` guarda o balanço do quadril.
+  `Anims.escala_ate`: o que vai na mão desfaz a escala do boneco. Lobo: `Bicho._passo_do_lobo` monta passo e galope.
+  Luz de dia: sol baixo e quente, pouca névoa (Ciclo). Fotos: `tools/foto_mod.gd` (3ª pessoa com bando; LADO=1, ARMA=fuzil,
+  PRIMEIRA=1) e `tools/foto_clipes.gd` (folha de clipes: pacote/clipe, z:andar_2@zr_detetive, j:golpe1). Rede.VERSAO 56.
 - ESTAÇÃO HALVERSON (14/11, virada do jogo; plano completo em `ESTACAO.md`, etapa 1 feita): a vila virou a
   `estacao.gd` (Estacao.atual; Bairro `_estacao` lê "estacao" do cidade.json; senoia.py ESTACAO na clareira de OFF;
   paredes/chão numa malha por cor, colisão em caixas -> malha de navegação; teto sem colisão; meta "sem_grama" p/ Grama;

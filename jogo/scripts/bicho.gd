@@ -73,6 +73,8 @@ func _ready() -> void:
 	elif caixa.size.y > 0.01:
 		modelo.scale = Vector3.ONE * (float(t.altura) / caixa.size.y)
 	_anim = modelo.find_children("*", "AnimationPlayer", true, false).front() if not modelo.find_children("*", "AnimationPlayer", true, false).is_empty() else null
+	if tipo == "lobo":
+		_passo_do_lobo()
 	_toca("parado")
 	_som = AudioStreamPlayer3D.new()
 	_som.unit_size = 8.0
@@ -112,7 +114,66 @@ func _segue_rede(dt: float) -> void:
 	if tipo == "lobo":
 		var anda: float = Vector2(global_position.x - antes.x, global_position.z - antes.z).length() / maxf(dt, 0.001)
 		_galope += dt * anda * 2.2
-		modelo.position.y = absf(sin(_galope)) * 0.09 * minf(anda / 3.0, 1.0)
+		modelo.position.y = absf(sin(_galope)) * 0.05 * minf(anda / 3.0, 1.0)
+
+
+# 27/12: o modelo do lobo só veio com animação parado (deslizava de perna dura): o passo e o galope são montados aqui,
+# girando coxa e canela de cada pata sobre a pose parada. pata -> [coxa, canela, pé, fase no passo, fase no galope]
+const PATAS: Array = [["thigh.L_044", "shin.L_045", "foot.L_046", 0.0, 0.0], ["front_thigh.L_031", "front_shin.L_032", "front_foot.L_033", 0.25, 0.5],
+	["thigh.R_048", "shin.R_049", "foot.R_050", 0.5, 0.09], ["front_thigh.R_036", "front_shin.R_037", "front_foot.R_038", 0.75, 0.6]]
+static var _lib_lobo: AnimationLibrary
+
+
+func _passo_do_lobo() -> void:
+	if _anim == null:
+		return
+	if _lib_lobo == null:
+		var parado: Animation = _anim.get_animation(_anim.get_animation_list()[0])
+		var esq := modelo.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		_lib_lobo = AnimationLibrary.new()
+		_lib_lobo.add_animation("Walk", _monta_passo(parado, esq, 0.9, 20.0, 26.0, 3, 2.0))
+		_lib_lobo.add_animation("Run", _monta_passo(parado, esq, 0.46, 44.0, 52.0, 4, 9.0))
+	_anim.add_animation_library("passo", _lib_lobo)
+
+
+# abre: graus da coxa para a frente e para trás; dobra: canela no ar; fase: coluna de PATAS; dorso: arqueia as costas
+static func _monta_passo(parado: Animation, esq: Skeleton3D, dura: float, abre: float, dobra: float, fase: int, dorso: float) -> Animation:
+	var a := Animation.new()
+	a.length = dura
+	a.loop_mode = Animation.LOOP_LINEAR
+	var trilha: Dictionary = {}  # osso -> trilha de giro
+	var local: Dictionary = {}
+	for t in parado.get_track_count():
+		var nt: int = a.add_track(parado.track_get_type(t))
+		a.track_set_path(nt, parado.track_get_path(t))
+		a.track_insert_key(nt, 0.0, parado.track_get_key_value(t, 0))
+		if parado.track_get_type(t) == Animation.TYPE_ROTATION_3D:
+			var osso: String = String(parado.track_get_path(t)).get_slice(":", 1)
+			trilha[osso] = nt
+			local[osso] = parado.track_get_key_value(t, 0)
+	var giros: Array = []  # [osso, função(fase 0..1) -> graus em volta do eixo de lado]
+	for p: Array in PATAS:
+		var f0: float = p[fase]
+		giros.append([p[0], func(f: float) -> float: return -abre * cos(TAU * (f - f0))])
+		giros.append([p[1], func(f: float) -> float: return dobra * maxf(sin(TAU * (f - f0 - 0.5)), 0.0) * (1.0 if String(p[0]).begins_with("front") else -0.7)])
+		giros.append([p[2], func(f: float) -> float: return dobra * 0.8 * maxf(sin(TAU * (f - f0 - 0.5)), 0.0)])
+	giros.append(["spine.006_07", func(f: float) -> float: return dorso * sin(TAU * f)])
+	giros.append(["spine.009_010", func(f: float) -> float: return -dorso * sin(TAU * f)])
+	for g: Array in giros:
+		var b: int = esq.find_bone(g[0])
+		if b < 0 or not trilha.has(g[0]):
+			continue
+		var pai := Quaternion.IDENTITY  # giro do osso de cima no corpo, na pose parada
+		var i: int = esq.get_bone_parent(b)
+		while i >= 0:
+			var q: Quaternion = local.get(esq.get_bone_name(i), esq.get_bone_rest(i).basis.get_rotation_quaternion())
+			pai = q * pai
+			i = esq.get_bone_parent(i)
+		a.track_remove_key(trilha[g[0]], 0)
+		for k in 17:
+			var r := Quaternion(Vector3.RIGHT, deg_to_rad((g[1] as Callable).call(k / 16.0)))
+			a.track_insert_key(trilha[g[0]], dura * k / 16.0, (pai.inverse() * r * pai * (local[g[0]] as Quaternion)).normalized())
+	return a
 
 
 var _clipe: String = ""
@@ -130,7 +191,7 @@ func _toca(estado: String) -> void:
 		quais = [TIPOS[tipo].parado]
 	for quer: String in quais:
 		for n: String in lista:
-			if n == quer or n.ends_with("|" + quer):
+			if n == quer or n.ends_with("|" + quer) or n.ends_with("/" + quer):
 				achou = n
 				break
 		if achou != "":
@@ -263,8 +324,8 @@ func _physics_process(dt: float) -> void:
 		_anim.speed_scale = clampf(anda / (float(t.correr) * 0.8 if anda > 3.0 else maxf(float(t.andar), 0.5)), 0.7, 2.0) if anda > 0.3 else (0.15 if t.has("parado") else 1.0)
 	if tipo == "lobo":  # o modelo do lobo só tem animação parada: galope no código (sobe e desce, balança)
 		_galope += dt * anda * 2.2
-		modelo.position.y = absf(sin(_galope)) * 0.09 * minf(anda / 3.0, 1.0)
-		modelo.rotation.x = sin(_galope * 2.0) * 0.08 * minf(anda / 3.0, 1.0)
+		modelo.position.y = absf(sin(_galope)) * 0.05 * minf(anda / 3.0, 1.0)
+		modelo.rotation.x = sin(_galope * 2.0) * 0.03 * minf(anda / 3.0, 1.0)
 
 
 func _uiva() -> void:

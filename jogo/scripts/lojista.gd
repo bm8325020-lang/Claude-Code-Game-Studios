@@ -80,7 +80,7 @@ func _monta() -> void:
 		vendedor.add_child(_anim)
 		_anim.root_node = NodePath("..")
 		_anim.add_animation_library("", Anims.adaptada(Anims.biblioteca(), Anims.JOGADOR))
-		_anim.play("parado")
+		_anim.play("conversa")
 
 
 func _bloco(p: Vector3, tam: Vector3, m: Material) -> MeshInstance3D:

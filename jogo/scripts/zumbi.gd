@@ -100,13 +100,14 @@ const TIPOS: Dictionary = {
 ## todo aparelho); ataque e dano sorteiam a cada vez. O rastejante troca tudo pelo rastejar.
 const VARIANTES: Dictionary = {
 	"parado": ["parado", "parado_2", "parado_3", "parado_4", "parado_coca", "parado_agonia", "parado_5"],
-	"andar": ["andar", "andar_2", "andar_3"], "andar_rapido": ["andar_rapido", "andar"], "andar_lento": ["andar_lento", "andar_2"],
-	"correr": ["correr", "correr_rapido"],
-	"ataque": ["ataque", "ataque_2", "ataque_3", "ataque_4", "ataque_5"], "dano": ["dano", "dano_2"],
+	"andar": ["andar", "andar_2", "andar_3", "andar_4", "andar_5"], "andar_rapido": ["andar_rapido", "andar_2"], "andar_lento": ["andar_lento", "andar_3"],
+	"correr": ["correr", "correr_2", "correr_3", "correr_rapido"], "correr_rapido": ["correr_rapido", "correr_3"],
+	"morte": ["morte", "morte_2", "morte_3"],
+	"ataque": ["ataque", "ataque_2", "ataque_3", "ataque_4", "ataque_5", "ataque_6"], "dano": ["dano", "dano_2"],
 }
 ## Corvo: clipe lógico do zumbi -> clipe do jogador (Anims.CLIPES), sempre de pistola na mão
 const HUMANO: Dictionary = {"parado": "parado_p", "andar": "andar_p", "correr": "correr_p", "ataque": "golpe1",
-	"dano": "tras_p", "grito": "parado_p", "deitado": "morte", "levantar": "parado_p", "morte": "morte"}
+	"dano": "atingido", "grito": "parado_p", "deitado": "morte", "levantar": "parado_p", "morte": "morte"}
 const SORTEIA_SEMPRE: Array[String] = ["ataque", "dano"]
 const RASTEJANTE: Dictionary = {"parado": "rastejar", "ataque": "comendo", "dano": "rastejar", "grito": "rastejar",
 	"deitado": "rastejar", "levantar": "rastejar"}
@@ -365,7 +366,7 @@ func _ready() -> void:
 		_vel *= 0.8
 	var rr := RandomNumberGenerator.new()
 	rr.seed = hash(String(name) + "jeito")
-	_passo = rr.randf_range(0.82, 1.18)
+	_passo = rr.randf_range(0.92, 1.1)
 	if humano():
 		armado = true
 		chance_grito = 0.0

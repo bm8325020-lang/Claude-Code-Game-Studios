@@ -74,6 +74,10 @@ var _ultima_fogo: String = "pistola"
 
 
 ## É arma de fogo? (Pistola.FOGO: pistola, smg, espingarda, fuzil, sniper)
+static func e_longa(tipo: String) -> bool:
+	return e_fogo(tipo) and tipo != "pistola"
+
+
 static func e_fogo(tipo: String) -> bool:
 	return Pistola.FOGO.has(tipo)
 
@@ -356,7 +360,7 @@ func _monta_arma() -> void:
 	# as posições das armas foram medidas na mão do X Bot: no personagem novo a mão tem outros eixos, então
 	# um nó de ajuste gira o espaço da mão dele para o do X Bot
 	var mao := Node3D.new()
-	mao.basis = Anims.ajuste_osso(_esq, MAO)
+	mao.basis = Anims.ajuste_osso(_esq, MAO).scaled(Vector3.ONE / Anims.escala_ate(_esq, self))
 	osso.add_child(mao)
 	_facao = Node3D.new()  # suporte da arma branca na mão (o modelo vem de Armas)
 	# a ponta (+Z do modelo pronto) aponta para a frente da mão (medido na pose parada do X Bot)
@@ -371,6 +375,8 @@ func _monta_arma() -> void:
 		f.name = t.capitalize()  # "Pistola", "Smg", "Espingarda"...
 		f.dono = self
 		f.basis = Basis(x, z.cross(x), z)  # cano (+Z) para a frente, ferrolho (+Y) para cima
+		if e_longa(t) and not Rede.servidor_sem_tela:
+			f.basis = Anims.arma_longa_na_mao()
 		f.position = PISTOLA_POS
 		mao.add_child(f)
 		fogos[t] = f
@@ -2561,13 +2567,13 @@ func _escolhe_cima() -> String:
 	if not e_fogo(arma) or vida <= 0:
 		return ""
 	if fogo().recarregando:
-		return "pistola_recarga"
+		return "longa_recarga" if e_longa(arma) else "pistola_recarga"
 	if _tiro_t < maxf(0.18, COICE_DURA):
-		return "pistola_tiro"
+		return "longa_tiro" if e_longa(arma) else "pistola_tiro"
 	# como na maioria dos jogos: arma baixa e relaxada andando/parado (o clipe "_p" da locomoção); braços
 	# esticados apontando só mirando ou logo depois de atirar
 	if mira_travada or entrada.get("mira_segurando", false) or _tiro_t < MIRA_DEPOIS_TIRO:
-		return "pistola_mira"
+		return "longa_mira" if e_longa(arma) else "pistola_mira"
 	return ""
 
 
@@ -2601,8 +2607,9 @@ func _monta_lanterna() -> void:
 	mao.bone_name = "mixamorig_LeftHand"
 	_esq.add_child(mao)
 	_lanterna_mao = Node3D.new()
+	_lanterna_mao.scale = Vector3.ONE / Anims.escala_ate(_esq, self)
 	_lanterna_mao.quaternion = Quaternion(Vector3.UP, LANTERNA_EIXO.normalized())
-	_lanterna_mao.position = Vector3(0, 0.07, 0)
+	_lanterna_mao.position = Vector3(0, 0.07, 0) / Anims.escala_ate(_esq, self)
 	mao.add_child(_lanterna_mao)
 	# modelo "Flashlight" (mar.cos., Sketchfab): no arquivo fica deitado na diagonal, cabeça para EIXO_ARQ;
 	# aqui o eixo +Y é para onde aponta, com a cabeça em y = 0,125
@@ -2710,7 +2717,7 @@ func _aplica_cima(clipe: String, t: float, peso: float) -> void:
 	var a: Animation = anim.get_animation(clipe)
 	if a == null:
 		return
-	if clipe == "pistola_recarga":
+	if clipe.ends_with("_recarga"):
 		t = t * a.length / fogo().recarga  # encaixa o clipe no tempo da recarga
 	t = fmod(t, a.length) if a.loop_mode != Animation.LOOP_NONE else minf(t, a.length)
 	for i in a.get_track_count():
@@ -2722,7 +2729,12 @@ func _aplica_cima(clipe: String, t: float, peso: float) -> void:
 		var idx: int = _esq.find_bone(osso)
 		var q: Quaternion = a.rotation_track_interpolate(i, t)
 		_esq.set_bone_pose_rotation(idx, _esq.get_bone_pose_rotation(idx).slerp(q, peso))
-	if clipe.begins_with("pistola"):
+	if clipe.begins_with("longa"):
+		if clipe != "longa_recarga":
+			_aponta_tronco(peso, true)
+			if _tiro_t < COICE_DURA:
+				_coice()
+	elif clipe.begins_with("pistola"):
 		_aponta_tronco(peso)
 		if _guarda > 0.01:
 			_gira_bracos(-GUARDA_GRAUS * _guarda, 0.0)
@@ -2760,7 +2772,7 @@ func _osso_de_cima(osso: String) -> bool:
 
 # gira o peito para o braço direito apontar exatamente para a mira (frente do corpo inclinada pelo ângulo da
 # câmera). Mede o braço como está agora, então serve em pé, agachado, andando ou com a pose de tiro torta.
-func _aponta_tronco(peso: float) -> void:
+func _aponta_tronco(peso: float, pela_arma: bool = false) -> void:
 	var xf: Transform3D = _esq.global_transform
 	var ombro: Vector3 = xf * _esq.get_bone_global_pose(_esq.find_bone("mixamorig_RightArm")).origin
 	var mao: Vector3 = xf * _esq.get_bone_global_pose(_esq.find_bone(MAO)).origin
@@ -2768,7 +2780,7 @@ func _aponta_tronco(peso: float) -> void:
 	var frente: Vector3 = modelo.global_basis.z
 	frente.y = 0.0
 	var quer: Vector3 = (frente.normalized() * cos(p) - Vector3.UP * sin(p)).normalized()
-	var r: Quaternion = Quaternion.IDENTITY.slerp(Quaternion((mao - ombro).normalized(), quer), peso)
+	var r: Quaternion = Quaternion.IDENTITY.slerp(Quaternion(fogo().global_basis.z.normalized() if pela_arma else (mao - ombro).normalized(), quer), peso)
 	var ic: int = _esq.find_bone(TRONCO)
 	var q_pai: Quaternion = (xf.basis * _esq.get_bone_global_pose(_esq.get_bone_parent(ic)).basis).orthonormalized().get_rotation_quaternion()
 	_esq.set_bone_pose_rotation(ic, (q_pai.inverse() * r * q_pai * _esq.get_bone_pose_rotation(ic)).normalized())
@@ -2878,7 +2890,9 @@ func _clipe_mirando() -> String:
 
 
 func _toca(clipe: String, mistura: float) -> void:
-	if e_fogo(arma) and anim.has_animation(clipe + "_p"):
+	if e_longa(arma) and anim.has_animation(clipe + "_r"):
+		clipe += "_r"  # metralhadora, espingarda, fuzil, sniper: as duas mãos na arma
+	elif e_fogo(arma) and anim.has_animation(clipe + "_p"):
 		clipe += "_p"  # mesma ação segurando a pistola
 	if clipe == _clipe:
 		return
