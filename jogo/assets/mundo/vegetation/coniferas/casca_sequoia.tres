@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/mundo/vegetation/coniferas/casca_sequoia.jpg" id="1_h376y"]
+[ext_resource type="Texture2D" path="res://assets/mundo/vegetation/coniferas/casca_sequoia_n.jpg" id="2_fdu6y"]
+
+[resource]
+albedo_color = Color(1.9, 1.5, 1.25, 1)
+albedo_texture = ExtResource("1_h376y")
+normal_enabled = true
+normal_texture = ExtResource("2_fdu6y")

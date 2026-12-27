@@ -39,6 +39,11 @@ func _init() -> void:
 		for i in 100:
 			j.camera.virar(deg_to_rad(float(v[2])), float(v[3]) if v.size() > 3 else 0.0)
 			await process_frame
+		for g in main.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n is Grama):  # a máscara da grama sai de outra linha de execução, em tempo real
+			while not g._pronta:
+				OS.delay_msec(5)
+				await process_frame
+			for i in 240: await process_frame
 		RenderingServer.render_loop_enabled = true
 		for i in 4: await process_frame
 		var im := root.get_viewport().get_texture().get_image()

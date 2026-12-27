@@ -125,18 +125,21 @@ func _pedaco(k: Vector2i, n: int) -> MultiMeshInstance3D:
 	return mi
 
 
-## Um tufo: 14 folhas (triângulo fino cada), espalhadas num raio de ~0,45 m; UV.y = altura na folha (0 pé, 1 ponta).
+## Um tufo: 22 folhas finas de alturas e tons diferentes, caídas para fora (a antiga era espeto gordo verde-vivo);
+## UV.y = altura na folha (0 pé, 1 ponta), COLOR = tom da folha (verde, oliva ou seca).
 func _tufo() -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in 14:
+	for i in 22:
 		var o := Vector3(rng.randf_range(-0.5, 0.5), 0.0, rng.randf_range(-0.5, 0.5))
 		var a: float = rng.randf() * TAU
-		var lado := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.025, 0.045)
-		var alt: float = rng.randf_range(0.25, 0.5)
-		var curva := Vector3(-sin(a), 0.0, cos(a)) * rng.randf_range(-0.12, 0.12)
+		var lado := Vector3(cos(a), 0.0, sin(a)) * rng.randf_range(0.007, 0.014)
+		var alt: float = rng.randf_range(0.1, 0.34)
+		var curva := Vector3(-sin(a), 0.0, cos(a)) * alt * rng.randf_range(-0.6, 0.6)
+		var seca: float = rng.randf()
+		st.set_color(Color(0.2, 0.23, 0.095).lerp(Color(0.36, 0.31, 0.17), clampf(seca * 1.6 - 0.7, 0.0, 1.0)) * rng.randf_range(0.8, 1.2))
 		st.set_normal(Vector3.UP)
 		st.set_uv(Vector2(0, 0))
 		st.add_vertex(o - lado)
@@ -149,20 +152,18 @@ func _tufo() -> ArrayMesh:
 
 const SHADER := """shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
-uniform vec3 base : source_color = vec3(0.13, 0.24, 0.08);
-uniform vec3 ponta : source_color = vec3(0.34, 0.47, 0.2);
 varying float h;
 varying float tom;
 void vertex() {
 	h = UV.y;
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float t = TIME * 1.7 + w.x * 0.13 + w.z * 0.09;
-	VERTEX.x += sin(t) * 0.11 * h * h;
-	VERTEX.z += cos(t * 0.8) * 0.07 * h * h;
+	VERTEX.x += sin(t) * 0.07 * h * h;
+	VERTEX.z += cos(t * 0.8) * 0.05 * h * h;
 	tom = fract(sin(dot(MODEL_MATRIX[3].xz, vec2(12.9898, 78.233))) * 43758.5453);
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 void fragment() {
-	ALBEDO = mix(base, ponta * (0.88 + tom * 0.24), h);
+	ALBEDO = COLOR.rgb * mix(0.4, 1.15, h) * (0.8 + tom * 0.4);
 	ROUGHNESS = 1.0;
 }"""

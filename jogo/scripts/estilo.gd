@@ -5,7 +5,7 @@
 class_name Estilo
 extends RefCounted
 
-const LIGADO: bool = true
+const LIGADO: bool = false
 const TABELA := "res://assets/estilo_cores.json"
 const SEM_COR := Color(0.7, 0.68, 0.64)
 const CLAREIA: float = 1.35

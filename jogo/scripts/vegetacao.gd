@@ -106,6 +106,8 @@ static func malhas(especie: String) -> Array:
 	var arq: String = PASTA + "%s/%s.gltf" % [e[0], String(e[0]).get_file()] if not e.is_empty() else ""
 	if MOITAS.has(especie):
 		lista.append([_moita(MOITAS[especie]), Transform3D.IDENTITY])
+	elif especie in Mata.ARVORES:  # 27/12: coníferas de galho fotografado (tools/assets/coniferas.gd)
+		lista.append([_com_vento(load(PASTA + "coniferas/%s.res" % especie), e[2], e[3], true), Transform3D.IDENTITY])
 	elif arq != "" and ResourceLoader.exists(arq):
 		var cena: Node3D = (load(arq) as PackedScene).instantiate()
 		for mi: MeshInstance3D in cena.find_children("*", "MeshInstance3D", true, false):
@@ -115,11 +117,6 @@ static func malhas(especie: String) -> Array:
 			if e[1] != "":
 				t.origin = Vector3.ZERO  # o pacote vem com as plantas lado a lado
 			var pronta: Mesh = _com_vento(mi.mesh, e[2], e[3], especie in PINTADAS)
-			if especie in Mata.ARVORES:  # casca: textura de verdade, quase cinza (em cor lisa ficava vermelho-neon na lanterna)
-				for s in pronta.get_surface_count():
-					var sm := pronta.surface_get_material(s) as ShaderMaterial
-					sm.set_shader_parameter("arvore", true)
-					sm.set_shader_parameter("casca", float(sm.get_shader_parameter("corte")) == 0.0)
 			lista.append([pronta, t])
 		cena.free()
 	var tronco: Shape3D = null
@@ -230,8 +227,6 @@ uniform sampler2D tex_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool tem_tex = false;
 uniform bool tem_n = false;
 uniform bool liso = false;
-uniform bool casca = false;
-uniform bool arvore = false;
 uniform vec3 cor_lisa : source_color = vec3(0.4, 0.6, 0.25);
 uniform vec4 cor : source_color = vec4(1.0);
 uniform vec4 cor_base : source_color = vec4(1.0);
@@ -248,14 +243,11 @@ void vertex() {
 }
 void fragment() {
 	vec4 c = tem_tex ? texture(tex, UV) : vec4(1.0);
-	if (corte > 0.0 && c.a < corte) discard;
-	ALBEDO = (liso ? cor_lisa * (0.85 + 0.3 * UV.y) : c.rgb * cor_base.rgb * cor.rgb) * COLOR.rgb;
-	if (arvore) {  // o pinheiro tem tronco e folha no mesmo material: o avermelhado é casca
-		vec3 k = c.rgb * cor_base.rgb * COLOR.rgb;
-		float l = dot(k, vec3(0.3, 0.55, 0.15));
-		float ca = casca ? 1.0 : smoothstep(0.0, 0.05, k.r - k.g);
-		ALBEDO = mix(mix(vec3(l), k, 0.75), mix(vec3(l) * vec3(1.05, 0.98, 0.9), k, 0.2) * 0.8, ca);
+	if (corte > 0.0) {  // de longe a média apaga a folha fina: engrossa conforme o tamanho do ponto na textura
+		vec2 px = fwidth(UV) * vec2(textureSize(tex, 0));
+		if (c.a * (1.0 + 0.16 * log2(max(max(px.x, px.y), 1.0))) < corte) discard;
 	}
+	ALBEDO = (liso ? cor_lisa * (0.85 + 0.3 * UV.y) : c.rgb * cor_base.rgb * cor.rgb) * COLOR.rgb;
 	if (tem_n && !liso) NORMAL_MAP = texture(tex_n, UV).rgb;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;

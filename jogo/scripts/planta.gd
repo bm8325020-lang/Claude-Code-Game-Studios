@@ -83,6 +83,25 @@ static func monta(b: Bairro, dados: Dictionary) -> void:
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
+## Terreiro de terra sem borda de régua: um ponto a cada ~1 m, empurrado para dentro ou para fora pelo ruído.
+static func _borda_torta(poly: PackedVector2Array) -> PackedVector2Array:
+	var ruido := FastNoiseLite.new()
+	ruido.frequency = 0.16
+	var meio := Vector2.ZERO
+	for p: Vector2 in poly:
+		meio += p / poly.size()
+	var out := PackedVector2Array()
+	for k in poly.size():
+		var p: Vector2 = poly[k]
+		var q: Vector2 = poly[(k + 1) % poly.size()]
+		var n: int = maxi(1, int(p.distance_to(q)))
+		for i in n:
+			var t: Vector2 = p.lerp(q, float(i) / n)
+			var canto: float = 1.0 - minf(minf(i, n - i) / 4.0, 1.0)  # quina arredondada
+			out.append(t + (t - meio).normalized() * (ruido.get_noise_2dv(t) * 2.2 - canto * 1.6))
+	return out if not Geometry2D.triangulate_polygon(out).is_empty() else poly
+
+
 static func _area(b: Bairro, a: Dictionary) -> void:
 	var m: Material
 	var y: float = 0.03
@@ -98,6 +117,8 @@ static func _area(b: Bairro, a: Dictionary) -> void:
 	var poly := PackedVector2Array()
 	for q: Array in a.p:
 		poly.append(Vector2(q[0], q[1]))
+	if String(a.m) not in ["praca", "grama", "asfalto"]:
+		poly = _borda_torta(poly)
 	var tri: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
 	for i in range(0, tri.size(), 3):
 		var v: Array = [b._no_chao(poly[tri[i]], y), b._no_chao(poly[tri[i + 1]], y), b._no_chao(poly[tri[i + 2]], y)]

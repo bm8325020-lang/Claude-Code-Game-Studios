@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/texturas/calcada_cor.jpg" id="1_5hoef"]
+[ext_resource type="Texture2D" path="res://assets/texturas/calcada_normal.jpg" id="2_4r2lc"]
+
+[resource]
+resource_name = "pronto_cabana_pedra"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.72, 0.72, 0.72, 1)
+albedo_texture = ExtResource("1_5hoef")
+metallic_specular = 0.2
+normal_enabled = true
+normal_texture = ExtResource("2_4r2lc")

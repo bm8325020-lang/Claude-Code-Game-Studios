@@ -15,6 +15,7 @@ const MAPA: String = "res://assets/mapa/cidade.json"  # tools/mapa/cidade_nossa.
 const TEX: String = "res://assets/texturas/%s_%s.jpg"
 ## Ruínas modeladas no Blender (tools/blender/ruinas.py), do maior para o menor
 const RUINAS := "res://assets/ruinas/%s.glb"
+const CABANA := "res://assets/ruinas/cabana/%s_%s.res"  # tools/assets/cabana.gd
 const RUINAS_CASA: Array[String] = ["casa_r11", "casa_r5", "casa_r10", "casa_r2", "casa_r8", "casa_r4", "casa_r7", "casa_r1",
 	"casa_r3", "casa_r9", "casa_r12", "casa_r6", "casa_r13", "casa_r14"]
 const RUINAS_MANSAO: Array[String] = ["casa_r11", "casa_r5", "casa_r10", "casa_r2", "casa_r3"]
@@ -942,6 +943,11 @@ func _poe_ruina(ret: PackedVector2Array, nome: String, arq: String, ang: float, 
 		h = maxf(h, altura(q))
 	if h > 0.05:
 		no.position.y = h
+	if ResourceLoader.exists(CABANA % [arq, "ext"]) and not Rede.servidor_sem_tela:  # 27/12: por fora é cabana de toras
+		for parte: String in ["ext", "longe"]:
+			var mi := m.get_node(parte) as MeshInstance3D
+			mi.mesh = load(CABANA % [arq, parte])
+			mi.transform = Transform3D.IDENTITY
 	_pinta(m, [Color(0.82, 0.8, 0.76), Color(0.7, 0.74, 0.72), Color(0.8, 0.7, 0.62), Color(0.72, 0.72, 0.76)][absi(hash(nome)) % 4])
 	_alcance(m)
 	if arq.begins_with("sobrado_"):  # laje plana (sem telha de fibrocimento): dá para andar no teto (tábuas e escada)

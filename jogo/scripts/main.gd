@@ -67,7 +67,7 @@ func _ready() -> void:
 	bairro = Bairro.new()
 	bairro.name = "Bairro"
 	add_child(bairro)
-	if Estilo.LIGADO and not Rede.servidor_sem_tela:
+	if not Rede.servidor_sem_tela:
 		var grama := Grama.new()  # 13/11: grama de folhinhas em volta da câmera
 		grama.name = "Grama"
 		grama.add_to_group("grama")
@@ -1631,7 +1631,7 @@ func _assa(regiao: NavigationRegion3D, nome: String) -> void:
 	var caminho: String = NAV_PRONTA % nome
 	if ResourceLoader.exists(caminho):
 		var pronta := load(caminho) as NavigationMesh
-		if pronta and String(pronta.get_meta("chave", "")) == chave:
+		if pronta and (_empacotado() or String(pronta.get_meta("chave", "")) == chave):
 			regiao.navigation_mesh = pronta
 			return
 	regiao.bake_navigation_mesh(false)
@@ -1647,7 +1647,7 @@ func _liga_pedacos(pedacos: Array, n: int) -> void:
 	var primeira: NavigationMesh = (pedacos[0] as NavigationRegion3D).navigation_mesh
 	var chave: String = chave_nav()
 	var ligs: PackedVector3Array
-	if String(primeira.get_meta("ligacoes_chave", "")) == chave:
+	if primeira.has_meta("ligacoes") and (_empacotado() or String(primeira.get_meta("ligacoes_chave", "")) == chave):
 		ligs = primeira.get_meta("ligacoes")
 	else:
 		ligs = _calcula_ligacoes(pedacos, n)
@@ -1724,6 +1724,12 @@ static func _calcula_ligacoes(pedacos: Array, n: int) -> PackedVector3Array:
 							out.append(Vector3(m, y, l + 0.35))
 					m += LIGA_PASSO
 	return out
+
+
+## Dentro do APK os .glb não existem (só o importado), então a chave nunca batia e o celular jogava fora a malha pronta e
+## assava o mapa inteiro ao abrir a partida (27/12: mais de 100 s no PC). No pacote a malha pronta vale sempre.
+static func _empacotado() -> bool:
+	return not FileAccess.file_exists("res://assets/ruinas/portico.glb")
 
 
 ## Muda quando o mapa ou qualquer ruína do Blender muda (aí a malha pronta não serve mais).
