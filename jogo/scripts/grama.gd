@@ -149,8 +149,8 @@ func _tufo() -> ArrayMesh:
 
 const SHADER := """shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
-uniform vec3 base : source_color = vec3(0.2, 0.38, 0.1);
-uniform vec3 ponta : source_color = vec3(0.5, 0.72, 0.24);
+uniform vec3 base : source_color = vec3(0.13, 0.24, 0.08);
+uniform vec3 ponta : source_color = vec3(0.34, 0.47, 0.2);
 varying float h;
 varying float tom;
 void vertex() {

@@ -754,11 +754,11 @@ func pede_dominar() -> void:
 	if j == null or j.vida <= 0:
 		return
 	var casa: String = bairro.casa_em(j.global_position)
-	var motivo: String = "Entre numa mansão para dominar" if not bairro.dominavel(casa) else faccoes.comecar(casa, j.nick, _dentro_das_casas().get(casa, []))
+	var motivo: String = "Entre numa casa grande para dominar" if not bairro.dominavel(casa) else faccoes.comecar(casa, j.nick, _dentro_das_casas().get(casa, []))
 	if motivo != "":
 		aviso_todos.rpc_id(_quem(), motivo)
 		return
-	aviso_todos.rpc("Alguém está tentando dominar uma casa do bairro")
+	aviso_todos.rpc("Alguém está tentando dominar uma casa da mata")
 	_manda_faccoes()
 
 
@@ -1321,9 +1321,9 @@ func _baus() -> void:
 	add_child(bancada)
 	bancada.mudou_de_lugar.connect(func() -> void:
 		if multiplayer.has_multiplayer_peer():
-			aviso_todos.rpc("A bancada apareceu em outro lugar da cidade")
+			aviso_todos.rpc("A bancada apareceu em outro lugar da mata")
 		else:
-			aviso_todos("A bancada apareceu em outro lugar da cidade"))
+			aviso_todos("A bancada apareceu em outro lugar da mata"))
 	for k in BRANCAS_MAPA.size():
 		var it := Item.new()
 		it.name = "Item_branca_%d" % k

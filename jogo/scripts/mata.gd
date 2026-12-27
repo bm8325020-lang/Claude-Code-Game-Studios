@@ -1,7 +1,7 @@
 # A mata desenhada em volta da câmera (27/12, dono: "corrija o lag"). Antes cada espécie ia em blocos de 125 m, cada bloco
 # uma chamada de desenho com o modelo inteiro: 60% do peso do quadro, e era desenhada até de dentro da Estação fechada.
-# Agora cada espécie tem no máximo 3 lotes que andam com a câmera: PERTO (modelo inteiro, em toda a volta, com sombra),
-# LONGE (malha simplificada, só no campo de visão, sem sombra) e RASTEIRA (planta baixa, só pertinho). Os lotes são
+# Agora cada espécie tem poucos lotes que andam com a câmera: PERTO (modelo inteiro, em toda a volta, com sombra),
+# LONGE e FUNDO (malhas simplificadas, só no campo de visão, sem sombra) e RASTEIRA (planta baixa, só pertinho). Os lotes são
 # remontados quando a câmera anda PASSO m ou gira GIRO graus: é só emendar pedaços de memória já prontos por quadrado de
 # CEL m (nenhum laço por planta). A colisão dos troncos continua na Planta.
 class_name Mata
@@ -14,6 +14,7 @@ const LONGE_DIR := "res://assets/mundo/vegetation/longe/"
 const ARVORES: Array[String] = ["sequoia_g1", "sequoia_g2", "sequoia_g3", "sequoia_m1", "sequoia_m2", "sequoia_m3", "pinho_e"]
 ## por qualidade (Batata, Média, Alta, Ultra), em m
 const PERTO: Array[float] = [14.0, 20.0, 34.0, 55.0]
+const FUNDO: Array[float] = [45.0, 62.0, 95.0, 130.0]
 const RASTEIRA: Array[float] = [22.0, 34.0, 50.0, 75.0]
 
 var bairro: Bairro
@@ -33,7 +34,7 @@ func poe(especie: String, malhas: Array, ts: Array) -> void:
 	for par: Array in malhas:
 		alto = maxf(alto, ((par[1] as Transform3D) * (par[0] as Mesh).get_aabb()).end.y)
 	var arvore: bool = alto > 4.0
-	var d: Dictionary = {"cel": {}, "perto": [], "longe": [], "arvore": arvore}
+	var d: Dictionary = {"cel": {}, "perto": [], "longe": [], "fundo": [], "arvore": arvore}
 	for t: Transform3D in ts:
 		var k := Vector2i(floori(t.origin.x / CEL), floori(t.origin.z / CEL))
 		var b: Basis = t.basis
@@ -44,13 +45,14 @@ func poe(especie: String, malhas: Array, ts: Array) -> void:
 		var par: Array = malhas[k]
 		d.perto.append(_no(par[0], par[1], arvore))
 		if arvore:
-			var leve: Mesh = par[0]
-			var arq: String = LONGE_DIR + "%s_%d.res" % [especie, k]
-			if ResourceLoader.exists(arq):
-				leve = (load(arq) as Mesh).duplicate()
-				for s in leve.get_surface_count():
-					leve.surface_set_material(s, (par[0] as Mesh).surface_get_material(s))
-			d.longe.append(_no(leve, par[1], false))
+			for nivel: Array in [["", d.longe], ["f", d.fundo]]:
+				var leve: Mesh = par[0]
+				var arq: String = LONGE_DIR + "%s_%d%s.res" % [especie, k, nivel[0]]
+				if ResourceLoader.exists(arq):
+					leve = (load(arq) as Mesh).duplicate()
+					for s in leve.get_surface_count():
+						leve.surface_set_material(s, (par[0] as Mesh).surface_get_material(s))
+				nivel[1].append(_no(leve, par[1], false))
 	_esp[especie] = d
 
 
@@ -115,7 +117,9 @@ func _monta(l: Vector2, frente: Vector2, meio_fov: float) -> void:
 	# quadrados: em volta (perto) e no campo de visão (tela larga: ~1,8x o meio ângulo vertical + folga do giro)
 	var em_volta: Array[Vector2i] = []
 	var a_frente: Array[Vector2i] = []
+	var ao_fundo: Array[Vector2i] = []
 	var baixas: Array[Vector2i] = []
+	var fundo2: float = pow(FUNDO[_q], 2.0)
 	var cone: float = cos(deg_to_rad(minf(meio_fov * 1.75 + GIRO + 4.0, 120.0)))
 	var olha: Vector2 = frente.normalized() if frente.length() > 0.2 else Vector2.ZERO  # olhando para o chão/céu: tudo em volta
 	var c := Vector2i(floori(l.x / CEL), floori(l.y / CEL))
@@ -130,12 +134,13 @@ func _monta(l: Vector2, frente: Vector2, meio_fov: float) -> void:
 			if d2 < perto2:
 				em_volta.append(k)
 			elif d2 < fim * fim and (olha == Vector2.ZERO or d2 < 900.0 or d.dot(olha) > sqrt(d2) * cone):
-				a_frente.append(k)
+				(a_frente if d2 < fundo2 else ao_fundo).append(k)
 	for esp: String in _esp:
 		var d: Dictionary = _esp[esp]
 		_enche(d.perto, d.cel, em_volta if d.arvore else baixas)
 		if d.arvore:
 			_enche(d.longe, d.cel, a_frente)
+			_enche(d.fundo, d.cel, ao_fundo)
 
 
 static func _enche(nos: Array, cel: Dictionary, quais: Array[Vector2i]) -> void:

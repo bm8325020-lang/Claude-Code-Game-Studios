@@ -6,28 +6,28 @@ extends Node3D
 
 const N_REFUGIOS: int = 6
 const PICHACOES: Array[String] = ["NÃO ENTRE", "TEM ZUMBI", "SOCORRO", "FOMOS PRO NORTE", "MORTOS LÁ DENTRO",
-	"3 VIVOS AQUI", "SEM ÁGUA", "DEUS NOS ABANDONOU", "NÃO ABRA", "INFECTADOS", "MARIA ESTÁ NO MORRO", "ATIRAMOS EM QUEM CHEGA",
+	"3 VIVOS AQUI", "SEM ÁGUA", "DEUS NOS ABANDONOU", "NÃO ABRA", "INFECTADOS", "MARIA ESTÁ NA TORRE", "ATIRAMOS EM QUEM CHEGA",
 	"NÃO SAIA À NOITE", "EVACUAÇÃO CANCELADA"]
-## bilhetes (texto curto e crível, sem cara de jogo); os com {raid} apontam a delegacia
+## bilhetes (texto curto e crível, sem cara de jogo): a mata, a Estação Halverson e o que saiu dela
 const BILHETES: Array[String] = [
-	"Dia 12. Acabou a comida. Vou tentar a delegacia, dizem que tem arma lá. Se eu não voltar, não venham atrás.",
-	"Eles não sobem escada direito. Fiquem nos telhados.",
+	"Dia 12. Acabou a comida. Vou tentar a Estação, dizem que lá embaixo tem saída. Se eu não voltar, não venham atrás.",
+	"Eles não sobem escada direito. A torre de vigia é o melhor lugar pra dormir.",
 	"A Júlia foi mordida no braço. Ela disse que tá bem. Não está.",
 	"O rádio parou de falar ontem. Ninguém vem buscar a gente.",
 	"Tranquei a porta dos fundos com a geladeira. À noite eles ficam rápidos demais.",
-	"Se você achar isso: tem antibiótico no arsenal da delegacia. Cuidado com os policiais. Eles atiram.",
+	"Fui vigia da Estação nove anos. O cartão verde sempre ficava com a Dra. Okafor. Ela deixava ele em qualquer canto.",
 	"Quem passa pelo rio fica lento. Eles também. Não fique no meio da água.",
-	"Escutei tiro perto da caixa d'água. Pode ter gente viva. Ou pode ser isca.",
+	"Escutei tiro perto da torre. Pode ter gente viva. Ou pode ser isca.",
 	"Pai, fui pra casa da tia Rosa. Não espera. Te amo.",
-	"Os do uniforme amarelo aguentam mais bala. Mira na cabeça.",
-	"Não durma na rua. Achei uma cama inteira numa das casas grandes.",
+	"Ele não é igual aos outros. Os outros correm atrás de barulho. Ele procura.",
+	"Não durma no mato. Achei uma cama inteira numa das cabanas.",
 	"Fiz barricada com o sofá. Aguentou duas noites. Não sei se aguenta a terceira.",
-	"O caminhão da Hollis Feed passou de madrugada sem faróis. No outro dia a padaria fechou e o padeiro sumiu.",
-	"Vi a enfermeira Mia carregando caixas de remédio pro hospital. Ela disse pra eu não comer nada feito com milho.",
-	"Os Corvos cobram uma lata por pessoa pra passar pela rua do mercado. Quem não paga vira isca.",
-	"A jornalista da TV gritou no megafone que era tudo culpa da Halverson. Os soldados quebraram a câmera dela.",
-	"Meu filho tossiu a noite toda. De manhã ele não me reconhecia mais. Que Deus me perdoe.",
-	"Lote 7. Era isso que estava escrito nos sacos de milho do armazém. Lote 7.",
+	"A lanterna comum só irrita ele. A roxa do laboratório, essa ele não aguenta. Vi a pele dele ferver.",
+	"Se ele estiver no corredor, entra num armário e prende a respiração. Mas não use sempre o mesmo. Ele aprende.",
+	"Os Corvos cobram uma lata por pessoa pra passar pela trilha. Quem não paga vira isca.",
+	"O Dr. Varga desceu sozinho pro laboratório e mandou trancar por fora. Três dias depois, bateram na porta. Do lado de dentro.",
+	"Meu filho tossiu a noite toda. De manhã tinha uma coisa cinza crescendo atrás da orelha dele. Que Deus me perdoe.",
+	"Lote 7. Era isso que estava escrito nas caixas que saíam da Estação de madrugada. Lote 7.",
 ]
 const ARAME_DANO: int = 3
 const ARAME_A_CADA: float = 0.5  # s

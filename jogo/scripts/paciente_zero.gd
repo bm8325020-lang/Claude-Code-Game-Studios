@@ -89,12 +89,62 @@ func _ready() -> void:
 	sp.replication_config = cfg
 	add_child(sp)
 	if not Rede.servidor_sem_tela:
+		_pele_doente()
 		_fungo()
+
+
+var _pele: Array[ShaderMaterial] = []
+
+
+## A textura de verdade do modelo (peito aberto, veias), cinza e doente, com fungo; o Estilo deixava em cor lisa e ele
+## parecia um manequim. `queima` acende as veias em roxo (UV).
+func _pele_doente() -> void:
+	var sh := Shader.new()
+	sh.code = PELE
+	for mi: MeshInstance3D in modelo.find_children("*", "MeshInstance3D", true, false):
+		mi.set_meta("sem_estilo", true)
+		for k in mi.mesh.get_surface_count():
+			var orig := mi.mesh.surface_get_material(k) as BaseMaterial3D
+			if orig == null or orig.albedo_texture == null:
+				continue
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			m.set_shader_parameter("tex", orig.albedo_texture)
+			m.set_shader_parameter("sujo", load("res://assets/texturas/sujeira.jpg"))
+			mi.set_surface_override_material(k, m)
+			_pele.append(m)
+
+
+const PELE := """shader_type spatial;
+render_mode diffuse_lambert_wrap, specular_schlick_ggx;
+uniform sampler2D tex : source_color, filter_linear_mipmap;
+uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
+uniform float queima = 0.0;
+varying vec3 l;
+void vertex() {
+	l = VERTEX;
+}
+void fragment() {
+	vec3 t = texture(tex, UV).rgb;
+	float cinza = dot(t, vec3(0.3, 0.55, 0.15));
+	float carne = smoothstep(0.08, 0.35, t.r - t.g);          // veia e carne viva
+	vec3 c = mix(vec3(cinza) * vec3(0.78, 0.86, 0.8), t * vec3(0.75, 0.3, 0.3), carne * 0.85);
+	c = pow(c, vec3(1.35)) * 0.95;
+	float f1 = texture(sujo, l.xy * 1.7 + l.z).r;
+	float f2 = texture(sujo, l.zy * 3.1).r;
+	float f = smoothstep(0.86, 0.6, f1 * 0.6 + f2 * 0.4) * smoothstep(0.5, 1.5, l.y);  // mofo do peito para cima
+	c = mix(c, vec3(0.17, 0.16, 0.18), f * 0.8);
+	ALBEDO = c;
+	ROUGHNESS = mix(0.5, 1.0, f);
+	SPECULAR = 0.35;
+	RIM = 0.25;
+	EMISSION = vec3(0.5, 0.15, 1.0) * queima * (carne + f * 0.6);
+}"""
 
 
 func _fungo() -> void:
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.55, 0.53, 0.5)
+	m.albedo_color = Color(0.4, 0.36, 0.3)
 	m.roughness = 1.0
 	var m2 := StandardMaterial3D.new()  # veios do fungo: brilham roxo na UV (queima)
 	m2.albedo_color = Color(0.35, 0.3, 0.38)
@@ -102,22 +152,44 @@ func _fungo() -> void:
 	m2.emission = Color(0.55, 0.2, 1.0)
 	m2.emission_energy_multiplier = 0.0
 	m2.resource_name = "veio"
+	var sk: Skeleton3D = modelo.find_children("*", "Skeleton3D", true, false)[0]
 	var r := RandomNumberGenerator.new()
 	r.seed = 117
-	for k in 9:  # "coroa" de cogumelos nos ombros e costas
-		var mi := MeshInstance3D.new()
-		var s := SphereMesh.new()
-		s.radius = r.randf_range(0.09, 0.2)
-		s.height = s.radius * r.randf_range(0.8, 1.4)
-		s.radial_segments = 8
-		s.rings = 4
-		mi.mesh = s
-		mi.material_override = m if k % 3 else m2
-		var a: float = r.randf_range(-1.2, 1.2)
-		mi.position = Vector3(sin(a) * 0.28, r.randf_range(1.45, 1.85), -0.12 - cos(a) * 0.12) * Vector3(1, 1.12, 1)
-		mi.set_meta("sem_estilo", true)
-		mi.add_to_group("pz_veio" if k % 3 == 0 else "pz_fungo")
-		modelo.add_child(mi)
+	var chapeu := SphereMesh.new()  # orelha-de-pau: meia esfera achatada
+	chapeu.is_hemisphere = true
+	chapeu.radius = 1.0
+	chapeu.height = 0.55
+	chapeu.radial_segments = 10
+	chapeu.rings = 3
+	# osso -> [deslocamento (m, no corpo), quantos, espalha, tamanho]: preso no osso, acompanha o corpo (27/12: eram bolas
+	# soltas no modelo, que ficavam no ar quando ele se curvava)
+	for q: Array in [["mixamorig_Spine2", Vector3(0, 0.05, -0.14), 14, Vector3(0.2, 0.24, 0.05), 0.085],
+			["mixamorig_Head", Vector3(0.06, 0.1, -0.02), 9, Vector3(0.08, 0.1, 0.09), 0.06],
+			["mixamorig_LeftArm", Vector3(0, 0.05, -0.03), 8, Vector3(0.1, 0.04, 0.05), 0.06],
+			["mixamorig_RightForeArm", Vector3(0, 0.03, -0.02), 5, Vector3(0.1, 0.03, 0.04), 0.045]]:
+		var osso: int = sk.find_bone(q[0])
+		if osso < 0:
+			continue
+		var preso := BoneAttachment3D.new()
+		preso.bone_name = q[0]
+		sk.add_child(preso)
+		var no_corpo: Transform3D = Planta._rel(sk, modelo) * sk.get_bone_global_rest(osso)
+		for tipo in 2:
+			var st := SurfaceTool.new()
+			for k in int(q[2]):
+				if (k % 3 == 0) != (tipo == 0):
+					continue
+				var e: Vector3 = q[3]
+				var pos: Vector3 = no_corpo.origin + q[1] + Vector3(r.randf_range(-e.x, e.x), r.randf_range(-e.y, e.y), r.randf_range(-e.z, e.z))
+				var tam: float = q[4] * r.randf_range(0.5, 1.35)
+				var b := Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, r.randf_range(-0.7, 0.35))
+				st.append_from(chapeu, 0, no_corpo.affine_inverse() * Transform3D(b.scaled(Vector3.ONE * tam), pos))
+			var mi := MeshInstance3D.new()
+			mi.mesh = st.commit()
+			mi.material_override = m2 if tipo == 0 else m
+			mi.set_meta("sem_estilo", true)
+			mi.add_to_group("pz_veio" if tipo == 0 else "pz_fungo")
+			preso.add_child(mi)
 
 
 func _muda(e: int) -> void:
@@ -290,8 +362,10 @@ func _queimado_fx() -> void:
 			var m := (v as MeshInstance3D).material_override as StandardMaterial3D
 			m.emission_energy_multiplier = 3.0
 			create_tween().tween_property(m, "emission_energy_multiplier", 0.0, 2.5)
+	for m: ShaderMaterial in _pele:
+		create_tween().tween_method(func(q: float) -> void: m.set_shader_parameter("queima", q), 2.0, 0.0, 2.5)
 	var p := CPUParticles3D.new()  # fumaça branca chiando do fungo
-	p.amount = 24
+	p.amount = 40
 	p.lifetime = 1.6
 	p.one_shot = true
 	p.explosiveness = 0.6
@@ -301,15 +375,15 @@ func _queimado_fx() -> void:
 	p.gravity = Vector3(0, 1.5, 0)
 	p.initial_velocity_min = 0.5
 	p.initial_velocity_max = 1.5
-	p.scale_amount_min = 0.15
-	p.scale_amount_max = 0.35
+	p.scale_amount_min = 0.04
+	p.scale_amount_max = 0.13
 	var q := SphereMesh.new()
 	q.radius = 0.5
 	q.height = 1.0
 	q.radial_segments = 6
 	q.rings = 3
 	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(0.9, 0.88, 0.95, 0.5)
+	mt.albedo_color = Color(0.75, 0.7, 0.85, 0.28)
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	q.material = mt

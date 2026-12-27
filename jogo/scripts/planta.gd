@@ -94,7 +94,7 @@ static func _area(b: Bairro, a: Dictionary) -> void:
 		"asfalto":
 			m = b._mat("asfalto", 0.15, Color(0.75, 0.75, 0.75))
 			y = 0.035
-		_: m = b._mat("terra", 0.3, Color(0.85, 0.8, 0.75))
+		_: m = Enfeites.terra_batida()
 	var poly := PackedVector2Array()
 	for q: Array in a.p:
 		poly.append(Vector2(q[0], q[1]))

@@ -11,18 +11,18 @@ const DICAS: Array[String] = [
 	"A buzina do carro chama os zumbis: use para tirar o bando do caminho.",
 	"Toque no rádio do canto para ouvir de novo a última fala.",
 	"Preso em algum lugar? Pausa -> PRESO? VOLTAR AO CHECKPOINT.",
-	"Zumbi armado da delegacia erra mais se você estiver agachado.",
-	"Zumbi não atravessa a tábua entre os telhados. Suba pela escada de incêndio.",
+	"O Paciente Zero desiste de quem entra num lugar iluminado: portaria, fogueira, base com luz.",
+	"Torre de vigia: suba pela escada. Zumbi não sobe, e lá de cima você vê longe.",
 	"No rio todo mundo fica lento, inclusive os zumbis.",
-	"Fresta entre dois prédios: entre de lado. O zumbi não cabe.",
+	"Dentro da Estação, armário, freezer e cama escondem você. Usar sempre o mesmo é perigoso.",
 	"Ninguém fica mais forte sozinho: arma melhor, munição e bandagem só achando loot.",
 	"Arame farpado corta e prende. Não encoste.",
 	"Bilhetes no chão contam onde tem coisa boa.",
 	"À noite os zumbis correm mais e batem mais forte.",
 	"Mordida no pescoço: aperte EMPURRAR no tempo certo para se soltar.",
-	"Infectado? Só antibiótico para a barra. Tem no arsenal da delegacia.",
+	"Infectado? Só antibiótico para a barra. Procure na enfermaria da Estação e nos baús.",
 	"Tiro faz barulho: os zumbis em volta vêm ver.",
-	"O fogo queima quem entra. Use para cortar caminho de zumbi.",
+	"A bomba da loja funciona em qualquer lugar: arme no chão e corra.",
 ]
 
 var _linha: ColorRect

@@ -957,7 +957,7 @@ func _monta_faccao() -> void:
 	var principal := get_tree().get_first_node_in_group("principal")
 	var f: String = principal.faccao_de(jogador.nick)
 	if f == "":
-		_lista_faccao.add_child(UiTema.rotulo("Você não tem facção. Entre numa das mansões da cidade e aperte DOMINAR (bandeira). Fique %d min dentro dela." % int(Faccoes.DOMINAR_T / 60.0), 22, UiTema.APAGADO))
+		_lista_faccao.add_child(UiTema.rotulo("Você não tem facção. Entre numa das casas grandes da mata e aperte DOMINAR (bandeira). Fique %d min dentro dela." % int(Faccoes.DOMINAR_T / 60.0), 22, UiTema.APAGADO))
 		return
 	var d: Dictionary = principal._faccoes_cli.f[f]
 	_lista_faccao.add_child(UiTema.rotulo(f.to_upper(), 30))

@@ -112,7 +112,10 @@ static func malhas(especie: String) -> Array:
 			var t: Transform3D = Planta._rel(mi, cena)
 			if e[1] != "":
 				t.origin = Vector3.ZERO  # o pacote vem com as plantas lado a lado
-			lista.append([_com_vento(mi.mesh, e[2], e[3], especie in PINTADAS), t])
+			var pronta: Mesh = _com_vento(mi.mesh, e[2], e[3], especie in PINTADAS)
+			if especie.begins_with("sequoia") and pronta.get_surface_count() > 1:  # casca vermelho-vivo demais para a mata escura
+				(pronta.surface_get_material(1) as ShaderMaterial).set_shader_parameter("cor", Color(0.5, 0.72, 0.78))
+			lista.append([pronta, t])
 		cena.free()
 	var tronco: Shape3D = null
 	if not e.is_empty() and float(e[4]) > 0.0:

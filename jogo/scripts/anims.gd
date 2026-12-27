@@ -93,6 +93,7 @@ static func boneco(nome: String) -> Node3D:
 	if esq.get_parent() != r:  # glb do Blender: nó do objeto em cima do esqueleto; as trilhas querem "Skeleton3D:..."
 		var pai: Node = esq.get_parent()
 		pai.remove_child(esq)
+		esq.owner = null
 		r.add_child(esq)
 		esq.name = "Skeleton3D"
 		pai.free()

@@ -4,7 +4,9 @@
 extends SceneTree
 
 const ALVO: float = 0.16  # fração dos triângulos (tronco)
-const RAMOS: int = 5       # copa: fica 1 a cada RAMOS pedaços soltos, crescido para tapar o lugar dos outros
+## Níveis: [sufixo do arquivo, copa: fica 1 a cada N pedaços soltos (ramos), quanto cresce o que fica, mínimo de índices do
+## tronco]. "longe" e "fundo" (já na neblina).
+const NIVEIS: Array = [["", 5, 1.95, 90], ["f", 10, 2.7, 36]]
 
 
 ## Pedaços soltos da malha (ramos de folha): lista de listas de índices.
@@ -35,7 +37,7 @@ static func _pedacos(v: PackedVector3Array, idx: PackedInt32Array) -> Array:
 
 
 ## Índices de `idx` simplificados até ALVO (só para a parte inteiriça: tronco).
-static func _simplifica(a: Array, idx: PackedInt32Array) -> PackedInt32Array:
+static func _simplifica(a: Array, idx: PackedInt32Array, alvo: float, minimo: int) -> PackedInt32Array:
 	var im := ImporterMesh.new()
 	var b: Array = a.duplicate()
 	b[Mesh.ARRAY_INDEX] = idx
@@ -44,15 +46,21 @@ static func _simplifica(a: Array, idx: PackedInt32Array) -> PackedInt32Array:
 	var melhor: PackedInt32Array = idx
 	for l in im.get_surface_lod_count(0):
 		var li: PackedInt32Array = im.get_surface_lod_indices(0, l)
-		if li.size() >= 90 and li.size() < melhor.size():
+		if li.size() >= minimo and li.size() < melhor.size():
 			melhor = li
-			if li.size() <= idx.size() * ALVO:
+			if li.size() <= idx.size() * alvo:
 				break
 	return melhor
 
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Mata.LONGE_DIR))
+	for nivel: Array in NIVEIS:
+		_gera(nivel)
+	quit()
+
+
+func _gera(nivel: Array) -> void:
 	for esp: String in Mata.ARVORES:
 		var k: int = 0
 		for par: Array in Vegetacao.malhas(esp):
@@ -76,10 +84,10 @@ func _init() -> void:
 				ramos.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0])
 				var fica: Array = []  # [índice velho, posição nova]
 				if not tronco.is_empty():
-					for i: int in _simplifica(a, tronco):
+					for i: int in _simplifica(a, tronco, ALVO if nivel[0] == "" else ALVO * 0.35, nivel[3]):
 						fica.append([i, v[i], -1])
-				for r in range(0, ramos.size(), RAMOS if ramos.size() > 20 else 1):
-					var esc: float = 1.95 if ramos.size() > 20 else 1.0
+				for r in range(0, ramos.size(), int(nivel[1]) if ramos.size() > 20 else 1):
+					var esc: float = float(nivel[2]) if ramos.size() > 20 else 1.0
 					for i: int in ramos[r][1]:
 						fica.append([i, ramos[r][2] + (v[i] - ramos[r][2]) * esc, r])
 				var novo: Dictionary = {}
@@ -104,7 +112,6 @@ func _init() -> void:
 				b[Mesh.ARRAY_INDEX] = ni
 				saida.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, b)
 				txt += " %d->%d" % [cheia / 3, ni.size() / 3]
-			var e: int = ResourceSaver.save(saida, Mata.LONGE_DIR + "%s_%d.res" % [esp, k], ResourceSaver.FLAG_COMPRESS)
+			var e: int = ResourceSaver.save(saida, Mata.LONGE_DIR + "%s_%d%s.res" % [esp, k, nivel[0]], ResourceSaver.FLAG_COMPRESS)
 			print("LONGE ", esp, txt, " erro ", e)
 			k += 1
-	quit()

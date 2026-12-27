@@ -422,7 +422,7 @@ func _rua(r: Dictionary) -> void:
 			continue
 		_ruas.append([a, b, larg, String(r.tipo)])
 		if r.tipo == "trilha":  # 13/11: trilha da mata: terra batida, sem calçada, sem faixa, sem asfalto
-			_faixa(a, b, larg, 0.03, _mat("terra", 0.25, Color(0.78, 0.66, 0.5)))
+			_faixa(a, b, larg, 0.03, Enfeites.terra_batida())
 			continue
 		if r.tipo == "viela":  # beco do morro: cimentado, sem calçada
 			_faixa(a, b, larg, 0.05, _mat("concreto", 0.35, Color(0.7, 0.66, 0.6)))

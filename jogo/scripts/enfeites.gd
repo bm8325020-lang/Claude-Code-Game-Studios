@@ -428,6 +428,33 @@ static func chao() -> ShaderMaterial:
 	return m
 
 
+static var _terra_batida: ShaderMaterial
+
+
+## Trilha e terreiro (27/12: era terracota liso): terra úmida e pisada, com pedrinha, poça escura e folha seca.
+static func terra_batida() -> ShaderMaterial:
+	if _terra_batida == null:
+		_terra_batida = ShaderMaterial.new()
+		_terra_batida.shader = Shader.new()
+		_terra_batida.shader.code = """shader_type spatial;
+render_mode specular_disabled;
+uniform sampler2D terra : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
+varying vec3 w;
+void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
+void fragment() {
+	float t = dot(texture(terra, w.xz * 0.24).rgb, vec3(0.333));
+	float m = texture(terra, w.xz * 0.031 + 0.4).g;
+	float s = texture(sujo, w.xz * 0.09).r;
+	vec3 c = mix(vec3(0.2, 0.15, 0.105), vec3(0.33, 0.255, 0.18), smoothstep(0.3, 0.6, m)) * (0.45 + t * 1.3);
+	ALBEDO = c * mix(0.62, 1.0, smoothstep(0.6, 0.95, s));
+	ROUGHNESS = 1.0;
+}"""
+		_terra_batida.set_shader_parameter("terra", load("res://assets/texturas/terra_cor.jpg"))
+		_terra_batida.set_shader_parameter("sujo", load("res://assets/texturas/sujeira.jpg"))
+	return _terra_batida
+
+
 const CHAO := """shader_type spatial;
 uniform sampler2D grama : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D terra : source_color, filter_linear_mipmap, repeat_enable;
@@ -439,11 +466,16 @@ void fragment() {
 	vec2 uv = w.xz * 0.2;
 	float n = texture(ruido, w.xz * 0.004).r;
 	float n2 = texture(ruido, w.xz * 0.021 + 0.37).r;
-	// 13/11 estilizado: chão em cor lisa (verde da grama, manchas de terra), variando devagar; as texturas não entram
-	vec3 g = mix(vec3(0.19, 0.35, 0.1), vec3(0.25, 0.42, 0.12), texture(ruido, w.xz * 0.012).r);
-	vec3 t = vec3(0.5, 0.4, 0.28);
-	vec3 cor = mix(g, t, smoothstep(0.56, 0.62, n) * 0.85);
-	cor = mix(cor, vec3(0.5, 0.48, 0.45), smoothstep(0.7, 0.75, n2) * 0.6);
+	// chão de mata (27/12): verde escuro e folha seca no sombreado, terra nas clareiras; a textura dá o grão (era cor
+	// lisa verde-limão, que parecia gramado de parque)
+	float gr = dot(texture(grama, w.xz * 0.33).rgb, vec3(0.333));
+	float tr = dot(texture(terra, w.xz * 0.21).rgb, vec3(0.333));
+	float seca = smoothstep(0.42, 0.62, texture(ruido, w.xz * 0.05 + 0.13).r + (tr - 0.35) * 0.5);
+	vec3 g = mix(vec3(0.115, 0.2, 0.075), vec3(0.165, 0.26, 0.095), texture(ruido, w.xz * 0.012).r);
+	g = mix(g, vec3(0.2, 0.15, 0.09), seca * 0.65) * (0.62 + gr * 1.1);
+	vec3 t = vec3(0.34, 0.27, 0.19) * (0.6 + tr * 1.0);
+	vec3 cor = mix(g, t, smoothstep(0.54, 0.64, n + (tr - 0.35) * 0.12) * 0.85);
+	cor = mix(cor, vec3(0.36, 0.35, 0.32) * (0.6 + tr), smoothstep(0.7, 0.78, n2) * 0.5);
 	ALBEDO = cor;
 	ROUGHNESS = 0.95;
 }"""
