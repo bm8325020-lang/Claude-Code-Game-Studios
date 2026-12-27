@@ -73,8 +73,14 @@ static func poe_mochila(raiz: Node3D) -> void:
 const MOCHILA_GIRO: float = 0.0
 
 
+## Arquivo do Mixamo pelo nome sem extensão: .fbx (baixado) ou .glb (recuperado de um pacote: tools/recupera_pck.gd).
+static func arquivo(nome: String) -> String:
+	var fbx: String = PASTA + nome + ".fbx"
+	return fbx if ResourceLoader.exists(fbx) else PASTA + nome + ".glb"
+
+
 static func boneco(nome: String) -> Node3D:
-	var caminho: String = PASTA + "personagens/%s.fbx" % nome
+	var caminho: String = arquivo("personagens/" + nome)
 	if ResourceLoader.exists("res://assets/zumbis/%s.glb" % nome):
 		caminho = "res://assets/zumbis/%s.glb" % nome
 	if Rede.servidor_sem_tela or not ResourceLoader.exists(caminho):  # servidor não desenha: boneco leve, sem textura
@@ -231,7 +237,7 @@ static func _monta(clipes: Dictionary, nao_repete: Array[String]) -> AnimationLi
 			elif String(c[0]).begins_with("kaykit:"):
 				cache[c[0]] = Retarget.converte(String(c[0]).get_slice(":", 1))
 			else:
-				var cena: Node = (load(PASTA + c[0] + ".fbx") as PackedScene).instantiate()
+				var cena: Node = (load(arquivo(c[0])) as PackedScene).instantiate()
 				cache[c[0]] = (cena.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation("mixamo_com")
 				cena.free()
 		var a: Animation = _corta(cache[c[0]], c[1], c[2])

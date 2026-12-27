@@ -23,7 +23,10 @@ var flash: float = 0.0  # 0..1: o Ciclo soma na luz
 
 
 static func sorteia(rng: RandomNumberGenerator) -> String:
-	var r: float = rng.randf()
+	var soma: float = 0.0  # 27/12: as chances são pesos; somavam 1,12 e o último clima (lua cheia) nunca saía
+	for t: Array in TIPOS.values():
+		soma += float(t[0])
+	var r: float = rng.randf() * soma
 	for k: String in TIPOS:
 		r -= float(TIPOS[k][0])
 		if r <= 0.0:

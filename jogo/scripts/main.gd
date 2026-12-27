@@ -996,8 +996,11 @@ func _poe_zumbis() -> void:
 		for j in n:
 			var nav_b := NavigationRegion3D.new()
 			var mb: NavigationMesh = malha.duplicate()
-			mb.cell_size = 0.25  # área grande: célula um pouco maior para assar rápido
-			mb.agent_radius = 0.25  # múltiplo da célula; 0,35 arredondava para 0,5 e fechava o vão da porta
+			# 27/12: era célula 0,25 e raio 0,25, e o Recast ainda corta a quina em até 1,3 célula: o caminho passava
+			# encostado no canto de móvel e batente e o corpo (0,32 m) travava. Fina assim sobra vão na porta de 1,3 m.
+			mb.cell_size = 0.125
+			mb.agent_radius = 0.375  # múltiplo da célula
+			mb.edge_max_error = 1.0
 			mb.border_size = 1.0  # a borda fica dentro da caixa: a caixa cresce 1 m para a malha acabar na linha do vizinho
 			var canto: Vector3 = Bairro.ORIGEM - Vector3(meio + 1.0, 4, meio + 1.0) + Vector3(i * NAV_PEDACO, 0, j * NAV_PEDACO)
 			mb.filter_baking_aabb = AABB(canto, Vector3(NAV_PEDACO + 2.0, 18, NAV_PEDACO + 2.0))  # rio e morro
@@ -1609,7 +1612,7 @@ func _divide_peso(dt: float) -> void:
 # --- malha de navegação pronta (31/10: assar a cidade levava ~5 s no PC e bem mais no celular ao criar a sala) ---
 const NAV_PRONTA := "res://assets/mapa/nav_%s.res"
 const NAV_PEDACO: float = 250.0  # lado de cada pedaço da malha da cidade
-const NAV_VERSAO: int = 5  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
+const NAV_VERSAO: int = 6  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
 
 
 ## Usa a malha que vem pronta no APK se o mapa e as ruínas são os mesmos de quando foi assada; senão assa aqui.

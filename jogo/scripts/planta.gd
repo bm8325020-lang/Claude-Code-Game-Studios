@@ -274,6 +274,8 @@ static func _lote(b: Bairro, modelo: String, pedacos: Dictionary) -> void:
 			var rid: RID = PhysicsServer3D.body_create()
 			PhysicsServer3D.body_set_mode(rid, PhysicsServer3D.BODY_MODE_STATIC)
 			PhysicsServer3D.body_set_space(rid, b.get_world_3d().space)
+			# `ts` é local do Bairro (que fica em ORIGEM): sem isto a colisão ia parar 550 m ao lado das árvores (27/12)
+			PhysicsServer3D.body_set_state(rid, PhysicsServer3D.BODY_STATE_TRANSFORM, b.global_transform)
 			PhysicsServer3D.body_set_collision_layer(rid, 1)
 			PhysicsServer3D.body_set_collision_mask(rid, 0)
 			for t: Transform3D in ts:

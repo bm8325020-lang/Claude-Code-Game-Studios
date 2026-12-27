@@ -70,7 +70,7 @@ static func cria(nome: String) -> Animation:
 		_sk = x.get_node("Skeleton3D")
 		x.remove_child(_sk)
 		x.free()
-		var c: Node = (load(Anims.PASTA + BASE + ".fbx") as PackedScene).instantiate()
+		var c: Node = (load(Anims.arquivo(BASE)) as PackedScene).instantiate()
 		_base = (c.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation("mixamo_com")
 		c.free()
 	var chaves: Array = POSES[nome]
