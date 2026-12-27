@@ -1044,20 +1044,56 @@ func _caminho(destino: Vector3, vel: float, dt: float) -> Vector3:
 		elif quer:
 			_pedidos += 1
 			_agente.target_position = destino
+		# na mata o ponto do caminho pode cair dentro de um tronco (a malha não os conhece): vale passar perto dele
+		_agente.path_desired_distance = 1.6 if Planta.na_mata(global_position) else 0.3
 		if _refaz_t <= 0.0:
 			_refaz_t = (REFAZ_PERTO if perto else clampf(sqrt(d2) / 20.0, REFAZ_PERTO, REFAZ_LONGE)) * randf_range(0.8, 1.2)
 	if _reto:
 		var r: Vector3 = destino - global_position
 		r.y = 0.0
 		_vira_para(r, dt)
-		return r.normalized() * vel
+		return _contorna(r.normalized() * vel, dt)
 	var prox: Vector3 = _agente.get_next_path_position() - global_position
 	prox.y = 0.0
 	if prox.length() < 0.05:
 		prox = destino - global_position  # sem malha (ou já no fim do caminho): vai reto
 		prox.y = 0.0
 	_vira_para(prox, dt)
-	return prox.normalized() * vel
+	return _contorna(prox.normalized() * vel, dt)
+
+
+## 27/12: tronco de árvore não está na malha de navegação e quina de móvel engancha: quem quer andar e não sai do lugar
+## por CONTORNA_VE s anda de lado um pouco (troca de lado se continuar preso). Só conta deslocamento: nenhum raio.
+const CONTORNA_VE: float = 0.35
+var _cont_pos: Vector3 = Vector3.INF
+var _cont_t: float = 0.0
+var _cont_dura: float = 0.0
+var _cont_giro: float = 1.1
+var _cont_quadro: int = -10
+
+
+func _contorna(quer: Vector3, dt: float) -> Vector3:
+	var q: int = Engine.get_physics_frames()
+	if q - _cont_quadro > 6:  # não estava andando (atacou, socou porta, dormiu): recomeça a medir
+		_cont_t = 0.0
+		_cont_dura = 0.0
+		_cont_pos = global_position
+	_cont_quadro = q
+	_cont_t += dt
+	_cont_dura -= dt
+	if _cont_t >= CONTORNA_VE:
+		if _plano(global_position - _cont_pos) < quer.length() * _cont_t * 0.25:
+			if _cont_dura > -0.5:
+				_cont_giro = -_cont_giro
+			_cont_dura = 0.7
+		_cont_t = 0.0
+		_cont_pos = global_position
+	if _cont_dura > 0.0:
+		return quer.rotated(Vector3.UP, _cont_giro)
+	var v: float = quer.length()
+	if v < 0.05:
+		return quer
+	return Planta.contorna(global_position, quer / v, RAIO, 1.0 if get_instance_id() % 2 else -1.0) * v
 
 
 static func _pedidos_quadro() -> int:
@@ -1305,7 +1341,8 @@ func _ve(j: Jogador) -> bool:
 	if j == _ve_j and q0 - _ve_quadro < VE_QUADROS:
 		return _ve_sim
 	var olho: Vector3 = global_position + Vector3(0, 1.5, 0)
-	var q := PhysicsRayQueryParameters3D.create(olho, j.global_position + Vector3(0, 1.4, 0), 1 | Porta.CAMADA)
+	# 27/12: agachado o corpo fica baixo: balcão, mesa e tronco caído escondem de verdade
+	var q := PhysicsRayQueryParameters3D.create(olho, j.global_position + Vector3(0, 0.75 if j.agachado else 1.4, 0), 1 | Porta.CAMADA)
 	_ve_j = j
 	_ve_quadro = q0
 	_ve_sim = get_world_3d().direct_space_state.intersect_ray(q).is_empty()

@@ -54,7 +54,7 @@ const TEXTOS: Dictionary = {
 	"agua": "Água de garrafa. Mata a sede.",
 	"antibiotico": "Segura a infecção da mordida: tira %d%% e para de subir." % Jogador.CURA_ANTIBIOTICO,
 	"livro": "Abra para gastar os pontos de nível.",
-	"lanterna": "Acende sozinha à noite.",
+	"lanterna": "Acende sozinha no escuro. USAR (tecla L): apaga e liga. Acesa, o Paciente Zero te vê de longe.",
 	"facao": "Arma branca. Corta zumbi sem fazer barulho.",
 	"pistola": "Semiautomática, 12 no pente. O tiro chama zumbi.",
 	"faca": "Rápida e leve. Tira pouco, mas não para de cortar.",

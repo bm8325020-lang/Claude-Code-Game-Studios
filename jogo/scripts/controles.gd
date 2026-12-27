@@ -263,7 +263,7 @@ func _ready() -> void:
 func _acoes() -> void:
 	var mapa: Dictionary = {"frente": [KEY_W, KEY_UP], "tras": [KEY_S, KEY_DOWN], "esq": [KEY_A, KEY_LEFT],
 		"dir": [KEY_D, KEY_RIGHT], "pular": [KEY_SPACE], "correr": [KEY_SHIFT], "agachar": [KEY_CTRL, KEY_C],
-		"andar": [KEY_ALT], "pegar": [KEY_E], "dominar": [KEY_H], "deitar": [KEY_J], "comer": [KEY_F], "beber": [KEY_G], "trocar": [KEY_Q], "recarregar": [KEY_R], "mochila": [KEY_TAB], "modo": [KEY_B], "esquiva": [KEY_V], "uv": [KEY_U],
+		"andar": [KEY_ALT], "pegar": [KEY_E], "dominar": [KEY_H], "deitar": [KEY_J], "comer": [KEY_F], "beber": [KEY_G], "trocar": [KEY_Q], "recarregar": [KEY_R], "mochila": [KEY_TAB], "modo": [KEY_B], "esquiva": [KEY_V], "uv": [KEY_U], "luz": [KEY_L],
 		"espaco_1": [KEY_1], "espaco_2": [KEY_2], "espaco_3": [KEY_3], "espaco_4": [KEY_4], "espaco_5": [KEY_5], "espaco_6": [KEY_6]}
 	for acao: String in mapa:
 		if InputMap.has_action(acao):
@@ -329,6 +329,8 @@ func _process(dt: float) -> void:
 			e["esquiva"] = true
 		if Input.is_action_just_pressed("uv"):
 			e["uv"] = true
+		if Input.is_action_just_pressed("luz"):
+			jogador.alterna_luz()
 		if Input.is_action_just_pressed("agachar"):
 			e["agachar"] = true
 		if Input.is_action_just_pressed("trocar"):
@@ -1078,6 +1080,9 @@ func _pegou(tipo: String, qtd: int) -> void:
 	if tipo.begins_with("bunker_falta:"):
 		aviso("O BUNKER PEDE OS CARTÕES: %s" % tipo.trim_prefix("bunker_falta:").to_upper().replace(",", ", "), Color(1.0, 0.45, 0.3), 3.0)
 		return
+	if tipo in ["luz_apaga", "luz_acende"]:
+		aviso("LANTERNA APAGADA" if tipo == "luz_apaga" else "LANTERNA LIGADA", Color(1.0, 0.95, 0.85), 1.5)
+		return
 	if tipo in ["escondeu", "arrancado", "uv_liga", "uv_desliga", "uv_falta", "uv_queimou", "lanterna_falhou"]:
 		var txt: Dictionary = {"escondeu": ["ESCONDIDO. USAR PARA SAIR", Color(0.7, 0.75, 0.8)] if qtd <= Esconderijo.VEZES else ["DE NOVO AQUI? ELE VAI DESCONFIAR...", Color(1.0, 0.5, 0.3)],
 			"arrancado": ["ELE TE VIU ENTRAR", Color(1.0, 0.3, 0.25)], "uv_liga": ["LUZ UV", Color(0.7, 0.45, 1.0)],
@@ -1089,7 +1094,7 @@ func _pegou(tipo: String, qtd: int) -> void:
 		_fim_fuga()
 		return
 	if tipo == "bilhete":  # 14/11 (item 5): bilhete do acampamento destruído
-		_tarefas.legenda("BILHETE", "Dia 23. Os lobos pegaram o Caio de noite, a fogueira chamou eles. Vou pela trilha até a vila, lá ainda tem gente. Se achar isto: monta abrigo antes de escurecer e não fica sozinho.", 10.0, false)
+		_tarefas.legenda("BILHETE", "Dia 23. O Caio tentou a estação sozinho e não voltou. A saída é o túnel do bunker, lá dentro. Precisa de três cartões, e o verde ficou no quarto da Dra. Okafor. Se for: vai de dia, e apaga a lanterna quando ouvir a respiração.", 10.0, false)
 		return
 	if tipo == "base_montou":
 		aviso("MONTADO. DE NOITE ELES VÊM ATRÁS DA SUA BASE", Color(1.0, 0.7, 0.35), 3.0)
@@ -1107,14 +1112,14 @@ func _pegou(tipo: String, qtd: int) -> void:
 		aviso("ELE QUER $%d. VOCÊ NÃO TEM" % qtd, Color(1.0, 0.5, 0.3), 2.5)
 		return
 	if tipo == "aliado_cheio":
-		aviso("VOCÊ JÁ TEM %d CORVOS. É O LIMITE" % Zumbi.ALIADOS_MAX, Color(1.0, 0.5, 0.3), 2.5)
+		aviso("VOCÊ JÁ TEM %d NO GRUPO. É O LIMITE" % Zumbi.ALIADOS_MAX, Color(1.0, 0.5, 0.3), 2.5)
 		return
 	if tipo == "aliado_morreu":
 		aviso("UM SOBREVIVENTE DO SEU GRUPO MORREU", Color(1.0, 0.3, 0.25), 3.0)
 		Input.vibrate_handheld(120)
 		return
 	if tipo == "tregua_quebrada":
-		aviso("VOCÊ QUEBROU A TRÉGUA COM OS CORVOS", Color(1.0, 0.3, 0.25), 3.0)
+		aviso("VOCÊ QUEBROU A TRÉGUA COM OS SAQUEADORES", Color(1.0, 0.3, 0.25), 3.0)
 		return
 	if tipo == "colete_vestido":
 		aviso("COLETE VESTIDO", Color(0.6, 0.75, 0.95), 2.0)
@@ -1914,24 +1919,47 @@ var _escuro_esconde: ColorRect:
 var _escuro_esconde_no: ColorRect
 
 
+## Tela da fuga: números da partida e o recomeço (Novo Jogo+: cartões em outros lugares e tudo mais perigoso). Em grupo,
+## a partida recomeça quando todos fugirem ou BUNKER_ESPERA s depois do primeiro (Bunker).
+var _fuga: ColorRect
+
+
 func _fim_fuga() -> void:
-	var v := ColorRect.new()
-	v.color = Color(0, 0, 0, 0.0)
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(v)
+	if _fuga:
+		return
+	_fuga = ColorRect.new()
+	_fuga.color = Color(0, 0, 0, 0.0)
+	_fuga.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fuga)
+	var meio := CenterContainer.new()
+	meio.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fuga.add_child(meio)
 	var col := VBoxContainer.new()
-	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_child(col)
+	col.add_theme_constant_override("separation", 14)
+	meio.add_child(col)
 	var t := UiTema.titulo("VOCÊ FUGIU", 72, Color(0.45, 1.0, 0.55))
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(t)
-	var minutos: int = int(jogador._jogo_t / 60.0) if jogador else 0
-	var s := UiTema.rotulo("Desceu no túnel do bunker em %d min. A Estação Halverson ficou para trás." % minutos, 26, UiTema.TEXTO)
-	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	col.add_child(s)
-	var b := UiTema.botao("CONTINUAR")
-	b.pressed.connect(v.queue_free)
+	for l: String in ["Tempo: %d min %02d s" % [int(jogador._jogo_t) / 60, int(jogador._jogo_t) % 60], "Vezes que caiu: %d" % jogador.quedas,
+			"Vezes que queimou o Paciente Zero: %d" % jogador.queimadas, "Volta: %d" % (Tarefas.ng + 1)]:
+		var r := UiTema.rotulo(l, 26, UiTema.TEXTO)
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(r)
+	var b := UiTema.botao("NOVO JOGO+ (MAIS PERIGOSO)", true)
+	b.pressed.connect(func() -> void:
+		b.disabled = true
+		b.text = "ESPERANDO OS OUTROS..."
+		(get_tree().get_first_node_in_group("bunker") as Bunker).pede_recomeco())
 	col.add_child(b)
-	create_tween().tween_property(v, "color:a", 0.9, 1.5)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	create_tween().tween_property(_fuga, "color:a", 0.92, 1.5)
 
+
+## A partida recomeçou (Bunker._recomeca).
+func fecha_fuga() -> void:
+	if _fuga:
+		_fuga.queue_free()
+		_fuga = null
+	if not toque:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	aviso("NOVO JOGO+ %d: OS CARTÕES MUDARAM DE LUGAR" % Tarefas.ng, Color(1.0, 0.45, 0.3), 5.0)

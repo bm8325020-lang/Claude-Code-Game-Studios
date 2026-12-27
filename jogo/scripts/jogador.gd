@@ -848,6 +848,8 @@ func _abre_bau(dt: float, mov: Vector2) -> void:
 
 # USAR: pega o item perto; senão abre o baú perto; senão abre/fecha a porta perto
 func _tenta_pegar() -> void:
+	if fugiu:
+		return
 	if escondido:
 		sai_do_esconderijo()
 		return
@@ -913,7 +915,7 @@ func _tenta_pegar() -> void:
 			return
 		if p and p.cartao != "":
 			item_pego.emit("cartao_usou:" + p.cartao, 0)
-			Zumbi.barulho(get_tree(), global_position, 12.0) if multiplayer.is_server() else _pede_barulho.rpc_id(1, 12.0)
+			_faz_barulho(12.0)
 		if p:
 			if multiplayer.is_server():
 				p.alterna_por(self)
@@ -957,6 +959,12 @@ var escondido: bool = false:
 		escondido = v
 		if modelo:
 			modelo.visible = not v
+## 27/12: apagar a lanterna é escolha do jogador (acesa, o Paciente Zero vê de longe)
+var quer_luz: bool = true
+## fugiu pelo bunker: fica de fora (ninguém vê nem machuca) até a partida recomeçar
+var fugiu: bool = false
+var quedas: int = 0
+var queimadas: int = 0
 ## lanterna acesa (vai pela rede: o Paciente Zero vê de longe quem anda de luz acesa no escuro)
 var lanterna_acesa: bool = false
 var _esconderijo: Esconderijo
@@ -976,6 +984,15 @@ func _pede_bunker(caminho: NodePath) -> void:
 		var b := get_node_or_null(caminho) as Bunker
 		if b and b.global_position.distance_to(global_position) < Bunker.ALCANCE + 1.0:
 			b.comeca()
+
+
+## Barulho aqui (o servidor é quem avisa os inimigos). Nada de `a() if x else b.rpc_id()` como comando: as duas não
+## devolvem valor e o GDScript aborta a função no meio (27/12: cliente não abria porta de cartão).
+func _faz_barulho(raio: float) -> void:
+	if multiplayer.is_server():
+		Zumbi.barulho(get_tree(), global_position, raio)
+	else:
+		_pede_barulho.rpc_id(1, raio)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1000,22 +1017,53 @@ func esconde(e: Esconderijo) -> void:
 	escondido = true
 	item_pego.emit("escondeu", e.usos)
 	if multiplayer.is_server():
-		_avisa_esconder()
+		_avisa_esconder(e.usos)
 	else:
-		_avisa_esconder.rpc_id(1)
+		_avisa_esconder.rpc_id(1, e.usos)
 
 
-## Servidor: o Paciente Zero estava vendo? Então ele viu entrar. Na 3ª vez seguida no mesmo lugar ele vem checar.
+## Servidor: na 3ª vez seguida no mesmo lugar o Paciente Zero vem checar (se viu entrar, ele mesmo percebe).
 @rpc("any_peer", "call_remote", "reliable")
-func _avisa_esconder() -> void:
+func _avisa_esconder(usos: int) -> void:
 	if multiplayer.has_multiplayer_peer() and multiplayer.get_remote_sender_id() not in [0, get_multiplayer_authority()]:
 		return
 	var pz := get_tree().get_first_node_in_group("paciente_zero") as PacienteZero
-	if pz == null:
-		return
-	pz.viu_esconder(self)
-	if _esconderijo and _esconderijo.usos > Esconderijo.VEZES:
+	if pz and usos > Esconderijo.VEZES:
 		pz.ouve(global_position, 999.0)
+
+
+## Entrou no túnel com a porta aberta.
+func foge() -> void:
+	if fugiu or vida <= 0:
+		return
+	fugiu = true
+	if not escondido:
+		_camadas = Vector2i(collision_layer, collision_mask)
+	collision_layer = 0
+	collision_mask = 0
+	escondido = true
+	item_pego.emit("fugiu", 0)
+
+
+## A partida recomeçou: volta ao acampamento sem os cartões, com a mochila.
+func recomeca(pos: Vector3) -> void:
+	for c: String in ["verde", "azul", "amarelo"]:
+		mochila.tirar("cartao_" + c, 1)
+	mochila.tirar("filtro_uv", 1)
+	uv = false
+	if escondido:
+		_esconderijo = null
+		sai_do_esconderijo()
+	fugiu = false
+	_queimas.clear()
+	quedas = 0
+	queimadas = 0
+	_jogo_t = 0.0
+	if vida > 0:
+		vida = vida_max()
+	carga = maxf(carga, 60.0)
+	velocity = Vector3.ZERO
+	global_position = pos
 
 
 func sai_do_esconderijo() -> void:
@@ -1027,7 +1075,7 @@ func sai_do_esconderijo() -> void:
 	if _esconderijo and is_instance_valid(_esconderijo):
 		global_position = _esconderijo.ponto_saida() + Vector3(0, 0.1, 0)
 	_esconderijo = null
-	Zumbi.barulho(get_tree(), global_position, 5.0) if multiplayer.is_server() else _pede_barulho.rpc_id(1, 5.0)
+	_faz_barulho(5.0)
 
 
 ## Servidor (Paciente Zero): tira do esconderijo e pega.
@@ -1038,8 +1086,11 @@ func arranca_do_esconderijo() -> void:
 		_arrancado.rpc_id(get_multiplayer_authority())
 
 
-@rpc("authority", "call_remote", "reliable")
+@rpc("any_peer", "call_remote", "reliable")
 func _arrancado() -> void:
+	# o nó é do dono, e quem manda é o servidor: "authority" recusava a chamada e o amigo nunca saía do armário (27/12)
+	if multiplayer.get_remote_sender_id() not in [0, 1]:
+		return
 	sai_do_esconderijo()
 	item_pego.emit("arrancado", 0)
 	_recebe_dano(999, Vector3.ZERO)
@@ -1056,6 +1107,11 @@ var uv: bool = false
 var _uv_mira: float = 0.0
 var _uv_falha: float = 0.0
 var _queimas: Array[float] = []
+
+
+func alterna_luz() -> void:
+	quer_luz = not quer_luz
+	item_pego.emit("luz_acende" if quer_luz else "luz_apaga", 0)
 
 
 func alterna_uv() -> void:
@@ -1085,13 +1141,18 @@ func _passa_uv(dt: float) -> void:
 		_uv_mira = 0.0
 		return
 	if not uv:
-		pz.irrita()
+		if pz.estado == PacienteZero.PERSEGUE:
+			pz.irrita()
+		return
+	if pz.imune_pz or pz.estado == PacienteZero.RECUA:
+		_uv_mira = 0.0  # acabou de queimar: a UV não pega e não gasta a pilha
 		return
 	_uv_mira += dt
 	if _uv_mira < UV_MIRA:
 		return
 	_uv_mira = 0.0
 	pz.pede_queima()
+	queimadas += 1
 	carga = maxf(carga - UV_CUSTO, 0.0)
 	var agora: float = Time.get_ticks_msec() / 1000.0
 	_queimas = _queimas.filter(func(t: float) -> bool: return agora - t < 40.0)
@@ -1253,7 +1314,7 @@ func usar_espaco(i: int) -> void:
 			var pt: Porta = porta_perto()
 			if pt and not pt.aberta and not pt.arrombada() and not pt.barricada:
 				mochila.tirar("tabuas", 1)
-				pt.barrica.rpc() if multiplayer.has_multiplayer_peer() else pt.barrica()
+				pt.barrica.rpc()
 				item_pego.emit("barricou", 0)
 			else:
 				item_pego.emit("sem_porta", 0)
@@ -1287,6 +1348,8 @@ func usar_espaco(i: int) -> void:
 				item_pego.emit("bandagem", CURA_BANDAGEM)
 		"livro":
 			item_pego.emit("livro", 0)
+		"lanterna":
+			alterna_luz()
 
 
 func _larga_no_chao(tipo: String, qtd: int, rar: int = -1) -> void:
@@ -1543,7 +1606,7 @@ func _rede_dano(dano: int, dir: Vector3) -> void:
 
 
 func _recebe_dano(dano: int, dir: Vector3) -> void:
-	if vida <= 0 or _esquiva_t > 0.0:
+	if vida <= 0 or fugiu or _esquiva_t > 0.0:
 		return  # 14/11: no meio da esquiva o golpe passa
 	var principal := get_tree().get_first_node_in_group("principal")
 	if _jogo_t < NOVATO_T and not (principal and principal.em_pvp()):  # no PvP o servidor conta a morte pelo dano cheio
@@ -1606,6 +1669,7 @@ var sequencia: int = 0
 
 func _cai() -> void:
 	_morto_t = RENASCE
+	quedas += 1
 	_golpe = -1
 	mordida_t = 0.0  # morto não briga mais com o zumbi (a tela de EMPURRAR ficava presa)
 	mordida_zumbi = null
@@ -1800,9 +1864,10 @@ func _chuta() -> bool:
 	return acertou
 
 
-## O que não se perde ao morrer: armas (brancas e de fogo), munição e silenciador.
+## O que não se perde ao morrer: armas (brancas e de fogo), munição, acessórios, cartões e a lanterna (27/12: renascer
+## sem luz deixava a noite e a estação impossíveis).
 static func fica_na_morte(t: String) -> bool:
-	return Armas.e_branca(t) or Pistola.FOGO.has(t) or t in ["pistola", "municao", "cartucho", "municao_fuzil", "silenciador", "mira", "pente_ext", "cartao_verde", "cartao_azul", "cartao_amarelo", "filtro_uv"]
+	return Armas.e_branca(t) or Pistola.FOGO.has(t) or t in ["pistola", "lanterna", "municao", "cartucho", "municao_fuzil", "silenciador", "mira", "pente_ext", "cartao_verde", "cartao_azul", "cartao_amarelo", "filtro_uv"]
 
 
 ## O que vai para o saco: tudo menos o facão, juntando o mesmo tipo; `pentes` = munição -> balas nos pentes.
@@ -2455,7 +2520,7 @@ func _atira() -> void:
 		var morreu: bool = z.vida <= 0 if multiplayer.is_server() else z.vida - f.dano * (2 if res.cabeca else 1) <= 0
 		_confirma_acerto(res.cabeca or morreu, res.cabeca)
 		if res.cabeca and morreu and not z.humano():
-			z.estoura_cabeca.rpc() if multiplayer.has_multiplayer_peer() else z.estoura_cabeca()
+			z.estoura_cabeca.rpc()
 	elif res.acertou is Jogador:
 		_confirma_acerto(res.cabeca, res.cabeca)
 	if multiplayer.has_multiplayer_peer() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
@@ -2596,7 +2661,7 @@ func _atualiza_lanterna() -> void:
 	var escuro: float = c.noite() * 1.5 - 0.2 if c else 0.0
 	if Estacao.atual and Estacao.atual.dentro(global_position) and not Estacao.atual.seguro(global_position):
 		escuro = 1.0  # 14/11: dentro da estação é sempre escuro
-	var forca: float = clampf(escuro, 0.0, 1.0) if tem_lanterna and vida > 0 and carga > 0.0 and _uv_falha <= 0.0 else 0.0
+	var forca: float = clampf(escuro, 0.0, 1.0) if tem_lanterna and quer_luz and vida > 0 and carga > 0.0 and _uv_falha <= 0.0 else 0.0
 	if is_multiplayer_authority():
 		lanterna_acesa = forca > 0.0
 		_passa_uv(get_process_delta_time())

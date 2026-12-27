@@ -117,6 +117,7 @@ func _init() -> void:
 	var arm: Esconderijo = e.get_node("ArmarioAloj_1")
 	j.esconde(arm)
 	ok(j.escondido and not j.modelo.visible, "entrou no armário (some)")
+	await frames(2)
 	ok(pz._viu_esconder == j, "ele viu entrar")
 	var morreu: bool = false
 	for k in 300:
@@ -139,7 +140,68 @@ func _init() -> void:
 	j.sai_do_esconderijo()
 	await frames(3)
 	ok(not j.escondido and j.collision_mask != 0, "sai do armário e volta a andar")
+
+	# 27/12: parede no meio, luz, crachá, tropeço e luz branca
+	for p: String in ["PortaAlojamento", "PortaEnfermaria"]:
+		(e.get_node(p) as Porta).aberta = false
+	lab.aberta = false
+	lab.cartao = "verde"
+	await frames(40)
+	pz.set_physics_process(false)
+	pz.global_position = e.to_global(Vector3(-3.0, 0.1, 0.6))
+	await _vai(Vector3(-3.0, 0, 2.4))
+	pz.modelo.rotation.y = 0.0  # de frente para a parede (e para o jogador do outro lado)
+	await frames(10)
+	ok(not pz.ve(j), "não vê através da parede, nem colado (%.1f m)" % pz.global_position.distance_to(j.global_position))
+	pz.set_physics_process(true)
+	pz._muda(PacienteZero.PATRULHA)
+	pz.global_position = e.to_global(Vector3(3.0, 0.1, -6.0))
+	await _vai(Vector3(-16.0, 0, 9.0))
+	pz.ouve(e.to_global(Vector3(-3.0, 0, 0.0)), 50.0)
+	var saiu: bool = false
+	for k in 600:
+		await physics_frame
+		if e.to_local(pz.global_position).z > -1.0:
+			saiu = true
+			break
+	ok(saiu, "o crachá dele abre a porta trancada (%s)" % str(e.to_local(pz.global_position).snapped(Vector3.ONE * 0.1)))
+	await frames(int(PacienteZero.CRACHA_FECHA * 60) + 40)
+	ok(not lab.aberta and lab.cartao == "verde", "e ela se fecha atrás dele, ainda trancada")
+	pz.global_position = e.to_global(Vector3(-11.0, 0.1, 0.0))
+	pz._quem = j
+	await _vai(Vector3(-12.0, 0, 5.0))
+	pz._muda(PacienteZero.PERSEGUE)
+	pz._sem_ver = 0.0
+	j.vida = 100
+	var entrou: bool = false
+	for k in 420:
+		await physics_frame
+		entrou = entrou or pz.luz_em(pz.global_position) > 0
+	ok(not entrou and j.vida == 100, "na portaria acesa ele não entra (%s, vida %d)" % [str(e.to_local(pz.global_position).snapped(Vector3.ONE * 0.1)), j.vida])
+	await _vai(Vector3(-16.0, 0, 9.0))
+	pz._tropeco = -99.0
+	pz._aplica(30, Vector3.ZERO)
+	ok(pz._tropeco > 0.0, "bala faz tropeçar")
+	pz._tropeco = -0.1
+	pz._aplica(30, Vector3.ZERO)
+	ok(pz._tropeco < 0.0, "mas não em sequência")
+	pz._muda(PacienteZero.PERSEGUE)
+	pz._vira_t = -0.1
+	pz.irrita()
+	ok(pz._vira_t < 0.0, "luz branca parada na cara não trava ele")
+	j.lanterna_acesa = false
+	j.quer_luz = true
+	j.alterna_luz()
+	await _vai(Vector3(14.0, 0, 0))
+	for k in 5:
+		await process_frame
+	ok(not j.lanterna_acesa, "dá para apagar a lanterna no escuro")
+	j.alterna_luz()
+	for k in 5:
+		await process_frame
+	ok(j.lanterna_acesa, "e acender de novo")
 	pz.free()
+	lab.cartao = ""
 
 	# bunker: pede os 3 cartões; com eles, abre e foge
 	var bk: Bunker = e.get_node("Bunker")

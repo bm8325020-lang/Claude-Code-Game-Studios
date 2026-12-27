@@ -3,7 +3,9 @@
 # "parasita" do chefe, esticado, com crescimentos de fungo nas costas (protótipo até o modelo próprio).
 # Estados: PATRULHA -> INVESTIGA (ouviu) -> CAÇA (viu de relance) -> PERSEGUE (visão firme) -> BUSCA (perdeu) e
 # RECUA (luz UV na cara: Jogador._passa_uv). No escuro é mais rápido e vê mais longe; na luz, o contrário.
-# Bala não mata: só faz tropeçar. Quem ele viu entrar no esconderijo ele tira de lá.
+# Bala não mata: só faz tropeçar (e não em sequência). Quem ele viu entrar no esconderijo ele tira de lá.
+# 27/12: não vê nem ataca através da parede; o crachá dele abre porta de cartão (que se fecha e segue trancada); para na
+# beira da luz (portaria, fogueira, abrigo) e desiste, menos na fúria; tem voz (respira, rosna, grita) em todo aparelho.
 class_name PacienteZero
 extends Zumbi
 
@@ -27,8 +29,17 @@ const LUZ_MENOS: float = 0.76
 const PZ_OUVE: float = 7.0            # base do Zumbi.ouve_de (correr dobra, agachado corta)
 const COMECO_CALMO: float = 180.0  # s: no começo ele fica perto da estação (você vê de longe)
 const TROPECA: float = 1.0
+const TROPECA_CADA: float = 5.0    # s entre um tropeço e outro (a metralhadora travava ele no lugar)
+const IRRITA_CADA: float = 6.0     # s entre uma virada de rosto e outra (a luz branca parada na cara travava ele)
+const LUZ_ESPERA: float = 8.0      # s parado na beira da luz antes de desistir
+const VIAGEM_MAX: float = 30.0     # s tentando chegar num ponto (caminho fechado): desiste
+const CRACHA_FECHA: float = 4.0    # s até a porta de cartão se fechar atrás dele
 
-var estado: int = PATRULHA
+var estado: int = PATRULHA:         # vai pela rede (voz e coração em cada aparelho)
+	set(v):
+		estado = v
+		estado_nome = NOMES[v]
+var imune_pz: bool = false             # vai pela rede: o jogador não gasta pilha à toa
 var furia: bool = false            # bunker abrindo: mais rápido e quase não recua
 var estado_nome: String = "patrulha"
 var _t: float = 0.0
@@ -43,6 +54,11 @@ var _vira_t: float = 0.0
 var _jogo: float = 0.0
 var _busca_n: int = 0
 var _recua_t: float = 0.0
+var _viagem: float = 0.0
+var _luz_t: float = 0.0
+var _voz: AudioStreamPlayer3D
+var _voz_t: float = 3.0
+var _voz_estado: int = PATRULHA
 var _quem: Jogador                 # quem ele está seguindo agora
 var _viu_esconder: Jogador         # viu entrar no esconderijo: vai abrir
 
@@ -55,9 +71,23 @@ func _ready() -> void:
 	_vida_max = 999999
 	vida = _vida_max
 	chance_grito = 0.0
+	# colisor de gente: o do chefe (2,43 m, raio 0,47) batia no alto da porta (2,15 m) e ele não passava por nenhuma
+	var cap := _forma.shape as CapsuleShape3D
+	cap.radius = RAIO
+	cap.height = ALTURA
+	_forma.position.y = ALTURA * 0.5
 	if modelo:
 		modelo.scale *= Vector3(0.82, 1.12, 0.82)  # mais alto e magro que o chefe
 	altura_cabeca *= 1.12
+	var cfg := SceneReplicationConfig.new()
+	for p: String in [".:estado", ".:imune_pz"]:
+		cfg.add_property(NodePath(p))
+		cfg.property_set_replication_mode(NodePath(p), SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	var sp := MultiplayerSynchronizer.new()
+	sp.name = "SincPZ"
+	sp.root_path = NodePath("..")
+	sp.replication_config = cfg
+	add_child(sp)
 	if not Rede.servidor_sem_tela:
 		_fungo()
 
@@ -92,8 +122,9 @@ func _fungo() -> void:
 
 func _muda(e: int) -> void:
 	estado = e
-	estado_nome = NOMES[e]
 	_t = 0.0
+	_viagem = 0.0
+	_luz_t = 0.0
 
 
 ## Luz do lugar: -1 escuro (noite, dentro da estação), 0 normal, 1 claro (portaria, fogueira, refúgio, base acesa).
@@ -117,28 +148,28 @@ func _fator() -> float:
 	return (ESCURO_MAIS if l < 0 else (LUZ_MENOS if l > 0 else 1.0)) * (1.25 if furia else 1.0)
 
 
-## Vê `j` agora? (cone, alcance pela luz, parede no meio)
+## Vê `j` agora? (cone, alcance pela luz, parede no meio: sempre)
 func ve(j: Jogador) -> bool:
 	if j == null or j.vida <= 0 or j.escondido:
 		return false
 	var d: Vector3 = j.global_position - global_position
 	var dist: float = d.length()
 	if dist < 2.5:
-		return true
+		return _ve(j)
 	var alcance: float = PZ_VISAO
 	var luz_dele: int = luz_em(j.global_position)
 	if luz_dele < 0:
 		alcance = PZ_VISAO_ESCURO if j.lanterna_acesa else PZ_VISAO * 0.6
 	elif luz_dele > 0:
 		alcance = PZ_VISAO_LUZ
-	if j.agachado and not (j.lanterna_acesa):
+	if j.agachado and not j.lanterna_acesa:
 		alcance *= 0.5
 	if dist > alcance:
 		return false
 	var frente: Vector3 = modelo.global_basis.z
 	frente.y = 0.0
 	d.y = 0.0
-	if rad_to_deg(frente.angle_to(d)) > CONE and dist > 5.0:
+	if rad_to_deg(frente.angle_to(d)) > CONE:
 		return false
 	return _ve(j)
 
@@ -147,21 +178,30 @@ func _vivos() -> Array:
 	return get_tree().get_nodes_in_group("jogadores").filter(func(n: Node) -> bool: return (n as Jogador).vida > 0)
 
 
-func _sente() -> void:
+func _mais_perto_de_mim(js: Array) -> Jogador:
 	var melhor: Jogador = null
-	for j: Jogador in _vivos():
-		if ve(j) and (melhor == null or j.global_position.distance_to(global_position) < melhor.global_position.distance_to(global_position)):
+	for j: Jogador in js:
+		if melhor == null or j.global_position.distance_squared_to(global_position) < melhor.global_position.distance_squared_to(global_position):
 			melhor = j
+	return melhor
+
+
+func _sente() -> void:
+	if estado == RECUA:
+		return
+	var vivos: Array = _vivos()
+	var melhor: Jogador = _mais_perto_de_mim(vivos.filter(func(j: Jogador) -> bool: return ve(j)))
 	if melhor:
 		_quem = melhor
 		_visto = melhor.global_position
 		_sem_ver = 0.0
 		if estado in [PATRULHA, INVESTIGA, BUSCA]:
+			_firme = 0.0
 			_muda(CACA)
 		return
-	if estado in [PATRULHA, BUSCA, INVESTIGA]:  # ouvir: correr, tiro de perto, porta (escondido não faz barulho)
-		for j: Jogador in _vivos():
-			if j.escondido:
+	if estado in [PATRULHA, BUSCA, INVESTIGA]:  # ouvir: correr, andar perto (escondido não faz barulho)
+		for j: Jogador in vivos:
+			if j.escondido or Vector2(j.velocity.x, j.velocity.z).length() < 0.5 and j.is_multiplayer_authority():
 				continue
 			var dist: float = j.global_position.distance_to(global_position)
 			if dist < Zumbi.ouve_de(j, PZ_OUVE):
@@ -173,6 +213,9 @@ func _sente() -> void:
 func ouve(ponto: Vector3, raio: float) -> void:
 	if vida <= 0 or global_position.distance_to(ponto) > raio or estado in [PERSEGUE, RECUA, CACA]:
 		return
+	if estado == INVESTIGA and _ponto.is_finite() and _ponto.distance_to(ponto) < 3.0:
+		_ponto = ponto  # o mesmo barulho continuando: não recomeça a conta
+		return
 	_ponto = ponto
 	_muda(INVESTIGA)
 
@@ -182,12 +225,28 @@ func queima() -> void:
 	if _imune_t > 0.0 or estado == RECUA:
 		return
 	_imune_t = IMUNE_T
+	imune_pz = true
 	_ataque_t = -1.0
-	_muda(RECUA)
-	_recua_t = 2.0 if furia else RECUA_T
+	_foge_de(_quem.global_position if is_instance_valid(_quem) else global_position + modelo.global_basis.z, 2.0 if furia else RECUA_T)
 	_queimado_fx.rpc()
 	for n: Node in get_tree().get_nodes_in_group("zumbis"):  # o grito acorda os infectados em volta
 		(n as Zumbi).ouve(global_position, 25.0)
+
+
+## Recua por `tempo` s para o ponto andável mais longe de `de` (de preferência no escuro).
+func _foge_de(de: Vector3, tempo: float) -> void:
+	_muda(RECUA)
+	_recua_t = tempo
+	var mapa: RID = get_world_3d().navigation_map
+	var nota: float = -INF
+	_ponto = global_position
+	for k in 6:
+		var a: float = TAU * k / 6.0
+		var p: Vector3 = NavigationServer3D.map_get_closest_point(mapa, global_position + Vector3(cos(a), 0, sin(a)) * 12.0)
+		var n: float = p.distance_to(de) - (8.0 if luz_em(p) > 0 else 0.0)
+		if n > nota:
+			nota = n
+			_ponto = p
 
 
 func pede_queima() -> void:
@@ -199,14 +258,27 @@ func pede_queima() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _pede_queima() -> void:
-	if multiplayer.is_server():
+	if not multiplayer.is_server():
+		return
+	var principal := get_tree().get_first_node_in_group("principal")
+	var j: Jogador = principal.jogadores.get_node_or_null(str(multiplayer.get_remote_sender_id())) if principal else null
+	if j and j.vida > 0 and j.global_position.distance_to(global_position) < Jogador.UV_ALCANCE + 3.0:
+		_quem = j
 		queima()
 
 
-## Luz branca na cara: só vira o rosto um instante.
+## Luz branca na cara: vira o rosto um instante (uma vez a cada IRRITA_CADA).
 func irrita() -> void:
-	if _manda() and estado == PERSEGUE and _vira_t <= 0.0:
+	if not _manda():
+		_pede_irrita.rpc_id(1)
+	elif estado == PERSEGUE and _vira_t < -IRRITA_CADA:
 		_vira_t = 1.0
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _pede_irrita() -> void:
+	if multiplayer.is_server():
+		irrita()
 
 
 @rpc("authority", "call_local", "unreliable")
@@ -250,13 +322,13 @@ func _queimado_fx() -> void:
 		_grita()
 
 
-## Bala e golpe: não morre; tropeça um instante.
+## Bala e golpe: não morre; tropeça um instante (não em sequência).
 func _aplica(dano: int, _dir: Vector3) -> void:
 	_desperta()
-	if dano >= 15 and estado != RECUA:
+	if dano >= 15 and estado != RECUA and _tropeco < -TROPECA_CADA:
 		_tropeco = TROPECA
-	if estado in [PATRULHA, BUSCA] and _ultimo is Jogador:
-		_visto = (_ultimo as Jogador).global_position
+	if estado in [PATRULHA, BUSCA] and is_instance_valid(_ultimo):
+		_visto = _ultimo.global_position
 		_ponto = _visto
 		_muda(INVESTIGA)
 
@@ -268,10 +340,7 @@ func _ataca() -> void:
 
 func _destino_patrulha() -> Vector3:
 	var est: Estacao = Estacao.atual
-	var perto: Jogador = null
-	for j: Jogador in _vivos():
-		if perto == null or j.global_position.distance_to(global_position) < perto.global_position.distance_to(global_position):
-			perto = j
+	var perto: Jogador = _mais_perto_de_mim(_vivos())
 	var centro: Vector3 = est.global_position if est else global_position
 	var raio: float = 14.0
 	if perto and _jogo > COMECO_CALMO:
@@ -281,9 +350,11 @@ func _destino_patrulha() -> Vector3:
 	for tent in 6:
 		var a: float = randf() * TAU
 		var p: Vector3 = NavigationServer3D.map_get_closest_point(mapa, centro + Vector3(cos(a), 0, sin(a)) * randf_range(raio * 0.7, raio * 1.25))
+		if luz_em(p) > 0:
+			continue
 		if perto == null or p.distance_to(perto.global_position) > 18.0 or _jogo <= COMECO_CALMO:
 			return p
-	return centro
+	return global_position
 
 
 func _physics_process(dt: float) -> void:
@@ -297,6 +368,7 @@ func _physics_process(dt: float) -> void:
 	_jogo += dt
 	_t += dt
 	_imune_t -= dt
+	imune_pz = _imune_t > 0.0
 	_vira_t -= dt
 	_tropeco -= dt
 	if not is_on_floor():
@@ -306,61 +378,13 @@ func _physics_process(dt: float) -> void:
 		_sente_t = 0.2
 		_sente()
 	var desejada := Vector3.ZERO
-	var f: float = _fator()
 	if _ataque_t >= 0.0:
 		_atualiza_ataque(dt)
-	elif _tropeco > 0.0 or _vira_t > 0.0:
-		pass
-	else:
-		match estado:
-			PATRULHA:
-				if not _ponto.is_finite() or _plano(_ponto - global_position) < 1.2:
-					if _t > 2.5:  # para e escuta antes do próximo ponto
-						_ponto = _destino_patrulha()
-						_t = 0.0
-				else:
-					desejada = _caminho(_ponto, VEL_ANDA * f, dt)
-			INVESTIGA:
-				if _plano(_ponto - global_position) < 1.5:
-					modelo.rotation.y += dt * 1.4 * signf(sin(_t * 1.3))  # fareja virando a cabeça
-					if _t > FAREJA_T:
-						_comeca_busca()
-				else:
-					_t = 0.0
-					desejada = _caminho(_ponto, VEL_INVESTIGA * f, dt)
-			CACA:
-				_firme = _firme + dt if _quem and ve(_quem) else 0.0
-				if _firme >= FIRME:
-					_firme = 0.0
-					_muda(PERSEGUE)
-				elif _t > 5.0:
-					_comeca_busca()
-				else:
-					desejada = _caminho(_visto, VEL_INVESTIGA * 0.8 * f, dt)
-			PERSEGUE:
-				desejada = _persegue(dt, f)
-			RECUA:
-				var longe: Vector3 = global_position - (_quem.global_position if is_instance_valid(_quem) else global_position + modelo.global_basis.z)
-				longe.y = 0.0
-				desejada = _caminho(global_position + longe.normalized() * 8.0, VEL_CORRE * 1.1, dt)
-				_recua_t -= dt
-				if _recua_t <= 0.0:
-					_comeca_busca()
-			BUSCA:
-				if not _ponto.is_finite() or _plano(_ponto - global_position) < 1.5:
-					_busca_n += 1
-					var mapa: RID = get_world_3d().navigation_map
-					var base: Vector3 = _visto if _visto.is_finite() else global_position
-					_ponto = NavigationServer3D.map_get_closest_point(mapa, base + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)))
-				desejada = _caminho(_ponto, VEL_INVESTIGA * f, dt)
-				if _t > BUSCA_T or _busca_n > 4:
-					_ponto = Vector3.INF
-					_muda(PATRULHA)
-	# porta fechada sem tranca no caminho: ele abre (trancada por cartão segura)
+	elif _tropeco <= 0.0 and _vira_t <= 0.0:
+		desejada = _na_beira_da_luz(_pensa(dt, _fator()), dt)
 	if desejada.length() > 0.1:
-		var porta: Porta = _porta_na_frente(desejada)
-		if porta and porta.cartao == "" and not porta.aberta:
-			porta.aberta = true
+		_viagem += dt
+		_abre_porta(desejada)
 	var plano := Vector3(velocity.x, 0, velocity.z).move_toward(desejada, 18.0 * dt)
 	velocity.x = plano.x
 	velocity.z = plano.z
@@ -373,45 +397,150 @@ func _physics_process(dt: float) -> void:
 	_publica()
 
 
-func _comeca_busca() -> void:
+## O que o estado pede agora: velocidade desejada (e as trocas de estado).
+func _pensa(dt: float, f: float) -> Vector3:
+	match estado:
+		PATRULHA:
+			if not _ponto.is_finite() or _plano(_ponto - global_position) < 1.2 or _viagem > VIAGEM_MAX * 3.0:
+				if _t > 2.5:  # para e escuta antes do próximo ponto
+					_ponto = _destino_patrulha()
+					_muda(PATRULHA)
+				return Vector3.ZERO
+			_t = 0.0
+			return _caminho(_ponto, VEL_ANDA * f, dt)
+		INVESTIGA:
+			if _plano(_ponto - global_position) < 1.5:
+				modelo.rotation.y += dt * 1.4 * signf(sin(_t * 1.3))  # fareja virando a cabeça
+				if _t > FAREJA_T:
+					_comeca_busca(_ponto)
+				return Vector3.ZERO
+			if _viagem > VIAGEM_MAX * 2.0:
+				_comeca_busca(global_position)
+				return Vector3.ZERO
+			_t = 0.0
+			return _caminho(_ponto, VEL_INVESTIGA * f, dt)
+		CACA:
+			_firme = _firme + dt if _sem_ver < 0.25 and is_instance_valid(_quem) and ve(_quem) else 0.0
+			if _firme >= FIRME:
+				_firme = 0.0
+				_muda(PERSEGUE)
+			elif _t > 5.0:
+				_comeca_busca(_visto)
+			else:
+				return _caminho(_visto, VEL_INVESTIGA * 0.8 * f, dt)
+		PERSEGUE:
+			return _persegue(dt, f)
+		RECUA:
+			_recua_t -= dt
+			if _recua_t <= 0.0:
+				_comeca_busca(_visto)
+			elif _plano(_ponto - global_position) > 1.0:
+				return _caminho(_ponto, VEL_CORRE * 1.1, dt)
+		BUSCA:
+			if _t > BUSCA_T or _busca_n > 4:
+				_ponto = Vector3.INF
+				_muda(PATRULHA)
+				return Vector3.ZERO
+			if not _ponto.is_finite() or _plano(_ponto - global_position) < 1.5 or _viagem > 8.0:
+				_busca_n += 1
+				_viagem = 0.0
+				var base: Vector3 = _visto if _visto.is_finite() else global_position
+				_ponto = NavigationServer3D.map_get_closest_point(get_world_3d().navigation_map, base + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)))
+			return _caminho(_ponto, VEL_INVESTIGA * f, dt)
+	return Vector3.ZERO
+
+
+## Não entra na luz (portaria, fogueira, abrigo): para na beira, encara e, cansado de esperar, vai embora. Se acendem
+## uma fogueira em cima dele, recua. Na fúria a luz não segura.
+func _na_beira_da_luz(quer: Vector3, dt: float) -> Vector3:
+	if furia or estado == RECUA or quer.length() < 0.1:
+		return quer
+	if luz_em(global_position) > 0:
+		_foge_de(global_position + quer, 3.0)
+		return Vector3.ZERO
+	if luz_em(global_position + quer.normalized() * 1.2) <= 0:
+		return quer
+	_luz_t += dt
+	_vira_para(quer, dt)
+	if _luz_t > LUZ_ESPERA:
+		_ponto = Vector3.INF
+		_muda(PATRULHA)
+	return Vector3.ZERO
+
+
+## Porta fechada na frente: ele abre. De cartão também (o crachá do Dr. Varga), mas ela se fecha e continua trancada.
+func _abre_porta(rumo: Vector3) -> void:
+	var porta: Porta = _porta_na_frente(rumo)
+	if porta == null or porta.blindada or porta.barricada:
+		return
+	porta.abre_de(global_position)
+	if porta.cartao != "":
+		porta.fecha_em(CRACHA_FECHA)
+
+
+func _comeca_busca(onde: Vector3) -> void:
 	_busca_n = 0
-	_ponto = _visto if _visto.is_finite() else Vector3.INF
+	_ponto = onde
 	_muda(BUSCA)
 
 
 func _persegue(dt: float, f: float) -> Vector3:
 	if not is_instance_valid(_quem) or _quem.vida <= 0:
-		_comeca_busca()
+		_comeca_busca(_visto)
 		return Vector3.ZERO
 	if _quem.escondido:
-		if _viu_esconder == _quem:  # viu entrar: vai lá e tira
-			var d0: Vector3 = _quem.global_position - global_position
-			if Vector2(d0.x, d0.z).length() < ALCANCE + 0.6:
-				_viu_esconder = null
-				_quem.arranca_do_esconderijo()
-				return Vector3.ZERO
-			return _caminho(_quem.global_position, VEL_CORRE * f, dt)
-		_comeca_busca()
-		return Vector3.ZERO
+		if _sem_ver < 0.5:
+			_viu_esconder = _quem  # estava vendo quando entrou (vale também para quem joga em outro aparelho)
+		if _viu_esconder != _quem or _viagem > VIAGEM_MAX:
+			_viu_esconder = null
+			_comeca_busca(_visto)
+			return Vector3.ZERO
+		if _plano(_quem.global_position - global_position) < ALCANCE + 0.6:  # vai lá e tira
+			_viu_esconder = null
+			_quem.arranca_do_esconderijo()
+			_comeca_busca(global_position)
+			return Vector3.ZERO
+		return _caminho(_quem.global_position, VEL_CORRE * f, dt)
+	_viu_esconder = null
 	if ve(_quem):
 		_visto = _quem.global_position
 		_sem_ver = 0.0
 	else:
 		_sem_ver += dt
 		if _sem_ver > PERDE:
-			_comeca_busca()
+			_comeca_busca(_visto)
 			return Vector3.ZERO
+	_viagem = 0.0
 	var d: Vector3 = _quem.global_position - global_position
 	d.y = 0.0
 	alvo = _quem  # o ataque do Zumbi usa `alvo`
-	if d.length() < ALCANCE and absf(_quem.global_position.y - global_position.y) < ALTURA_ATAQUE:
+	if d.length() < ALCANCE and absf(_quem.global_position.y - global_position.y) < ALTURA_ATAQUE and _ve(_quem):
 		_vira_para(d, dt * 3.0)
 		_ataca()
 		return Vector3.ZERO
 	return _caminho(_visto, VEL_CORRE * f, dt)
 
 
-## Jogador entrou no esconderijo: se ele estava vendo, guarda (vai abrir).
-func viu_esconder(j: Jogador) -> void:
-	if estado == PERSEGUE and _quem == j and _sem_ver < 0.5:
-		_viu_esconder = j
+# --- voz (todo aparelho; o estado vem pela rede) ---
+func _process(dt: float) -> void:
+	super._process(dt)
+	if Rede.servidor_sem_tela:
+		return
+	_voz_t -= dt
+	var bravo: bool = estado in [CACA, PERSEGUE]
+	if bravo and _voz_estado not in [CACA, PERSEGUE]:
+		_voz_t = 0.0  # achou alguém: rosna na hora
+	_voz_estado = estado
+	if _voz_t > 0.0 or (_voz and _voz.playing):
+		return
+	if _voz == null:
+		_voz = AudioStreamPlayer3D.new()
+		_voz.unit_size = 9.0
+		_voz.max_distance = 48.0
+		_voz.position.y = altura_cabeca
+		add_child(_voz)
+	_voz_t = randf_range(1.0, 2.2) if bravo else randf_range(3.5, 8.0)
+	_voz.stream = load("res://assets/sons/amb/rosnado_%d.ogg" % randi_range(1, 16)) if bravo else load("res://assets/sons/amb/gemido_%d.ogg" % randi_range(0, 5))
+	_voz.pitch_scale = randf_range(0.48, 0.6)  # grave e arrastado: não se confunde com zumbi
+	_voz.volume_db = 3.0 if bravo else -2.0
+	_voz.play()

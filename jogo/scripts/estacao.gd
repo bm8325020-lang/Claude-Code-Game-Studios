@@ -25,6 +25,15 @@ const ACO := Color(0.6, 0.62, 0.64)
 const ESCURO := Color(0.18, 0.19, 0.2)
 const CORES: Dictionary = {"verde": Color(0.25, 0.68, 0.35), "azul": Color(0.23, 0.47, 0.82), "amarelo": Color(0.9, 0.76, 0.18)}
 
+## onde cada coisa pode estar (sempre na mesma área: a ordem das portas não muda); a volta (Novo Jogo+) escolhe
+const LUGARES: Dictionary = {
+	"CartaoVerde": [Vector3(7.2, 0.82, 10.8), Vector3(15.0, 0.82, 9.0), Vector3(4.5, 0.56, 10.0)],
+	"CartaoAzul": [Vector3(7.0, 0.92, -4.5), Vector3(-1.0, 0.92, -9.0), Vector3(2.5, 0.92, -4.5)],
+	"FiltroUV": [Vector3(-2.0, 0.92, -4.5), Vector3(7.8, 0.92, -4.3), Vector3(-1.0, 0.92, -8.4)],
+	"CartaoAmarelo": [Vector3(14.2, 0.82, -10.9), Vector3(13.0, 0.03, -6.2), Vector3(16.6, 0.03, -10.6)],
+}
+const TRANCAS: Dictionary = {"PortaLab": "verde", "PortaSeguranca": "azul"}
+
 static var atual: Estacao   # a do mapa (só uma)
 var _sts: Dictionary = {}   # cor -> SurfaceTool
 var _corpo: StaticBody3D
@@ -59,8 +68,8 @@ func _ready() -> void:
 	_porta("PortaAlojamento", Vector3(0.0, 0, 1.5), "")
 	_porta("PortaOkafor", Vector3(9.0, 0, 1.5), "")
 	_porta("PortaEnfermaria", Vector3(-12.0, 0, -1.5), "")
-	_porta("PortaLab", Vector3(3.0, 0, -1.5), "verde")
-	_porta("PortaSeguranca", Vector3(15.0, 0, -5.0), "azul")
+	_porta("PortaLab", Vector3(3.0, 0, -1.5), TRANCAS.PortaLab)
+	_porta("PortaSeguranca", Vector3(15.0, 0, -5.0), TRANCAS.PortaSeguranca)
 	_faixas()
 	_moveis()
 	_luzes_monta()
@@ -69,6 +78,36 @@ func _ready() -> void:
 	b.position = Vector3(3.0, 0, -f + ESP)
 	add_child(b)
 	_fecha_malhas()
+	var cfg := SceneReplicationConfig.new()
+	cfg.add_property(NodePath(".:volta"))
+	cfg.property_set_replication_mode(NodePath(".:volta"), SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "Sincronia"
+	sync.root_path = NodePath("..")
+	sync.replication_config = cfg
+	add_child(sync)
+
+
+## Volta da sala (Novo Jogo+ de quem criou): vai pela rede e escolhe o lugar dos cartões, igual em todo aparelho.
+var volta: int = 0:
+	set(v):
+		volta = v
+		for nome: String in LUGARES:
+			var it := get_node_or_null(NodePath(nome)) as Item
+			if it:
+				it.position = (LUGARES[nome] as Array)[v % (LUGARES[nome] as Array).size()]
+
+
+## Servidor: portas trancadas de novo e cartões em outro lugar.
+func recomeca() -> void:
+	volta += 1
+	for nome: String in LUGARES:
+		(get_node(NodePath(nome)) as Item).ativo = true
+	for p: Node in get_children():
+		if p is Porta:
+			(p as Porta).aberta = false
+			(p as Porta).vida = Porta.VIDA_MAX
+			(p as Porta).cartao = TRANCAS.get(String(p.name), "")
 
 
 ## Está dentro do prédio? (escuro: a lanterna acende; o Paciente Zero fica mais forte)
@@ -211,7 +250,7 @@ func _moveis() -> void:
 	# QUARTO DA OKAFOR: cama, mesa (cartão verde e a fita), armário
 	_caixa(Vector3(10.6, 0.3, 9.5), Vector3(1.0, 0.6, 2.0), Color(0.45, 0.32, 0.3))
 	_caixa(Vector3(7.2, 0.4, 10.8), Vector3(1.2, 0.8, 0.7), Color(0.38, 0.3, 0.24))
-	_item("CartaoVerde", "cartao_verde", Vector3(7.2, 0.82, 10.8))
+	_item("CartaoVerde", "cartao_verde", LUGARES.CartaoVerde[0])
 	_caixa(Vector3(11.4, 1.0, 3.2), Vector3(0.6, 2.0, 1.0), Color(0.4, 0.45, 0.42))
 	_esconde("ArmarioOkafor", Vector3(11.4, 0.0, 3.2), Vector3(10.5, 0, 3.2), "armario")
 	# REFEITÓRIO: mesas compridas
@@ -224,12 +263,12 @@ func _moveis() -> void:
 		_caixa(Vector3(x, 0.35, -9.5), Vector3(0.1, 0.7, 1.6), ACO, false)
 		_caixa(Vector3(x + 1.45, 1.1, -9.0), Vector3(0.04, 2.2, 3.0), Color(0.55, 0.68, 0.62), false)  # cortina
 		if k % 2 == 1:
-			_esconde("Maca_%d" % k, Vector3(x, 0.15, -9.5), Vector3(x, 0, -7.6), "maca")
+			_esconde("Maca_%d" % k, Vector3(x, 0.15, -9.5), Vector3(x, 0, -7.9), "maca")
 	# LABORATÓRIO: bancadas, tanques de amostra, freezers, mesa de necropsia; cartão azul e filtro UV
 	for k in 3:
 		_caixa(Vector3(-2.0 + k * 4.5, 0.45, -4.5), Vector3(3.0, 0.9, 1.0), ACO)
-	_item("CartaoAzul", "cartao_azul", Vector3(7.0, 0.92, -4.5))
-	_item("FiltroUV", "filtro_uv", Vector3(-2.0, 0.92, -4.5))
+	_item("CartaoAzul", "cartao_azul", LUGARES.CartaoAzul[0])
+	_item("FiltroUV", "filtro_uv", LUGARES.FiltroUV[0])
 	for k in 3:
 		_tanque(Vector3(-4.6, 0, -6.5 - k * 2.0))
 	_caixa(Vector3(10.6, 1.0, -10.8), Vector3(1.4, 2.0, 0.8), Color(0.85, 0.87, 0.88))
@@ -240,7 +279,7 @@ func _moveis() -> void:
 	# SEGURANÇA: mesa com monitores, arquivo, armário; cartão amarelo
 	_caixa(Vector3(15.0, 0.4, -11.0), Vector3(2.4, 0.8, 0.8), ESCURO)
 	_caixa(Vector3(15.0, 1.05, -11.2), Vector3(1.6, 0.5, 0.15), Color(0.2, 0.45, 0.35), false)
-	_item("CartaoAmarelo", "cartao_amarelo", Vector3(14.2, 0.82, -10.9))
+	_item("CartaoAmarelo", "cartao_amarelo", LUGARES.CartaoAmarelo[0])
 	_caixa(Vector3(17.3, 1.0, -7.5), Vector3(0.6, 2.0, 1.0), Color(0.4, 0.45, 0.42))
 	_esconde("ArmarioSeg", Vector3(17.3, 0.0, -7.5), Vector3(16.4, 0, -7.5), "armario")
 

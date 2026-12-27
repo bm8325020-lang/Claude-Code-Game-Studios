@@ -193,6 +193,13 @@ func _coracao_bate(j: Jogador, dt: float) -> void:
 		if z.vida > 0 and z.alvo == j and z.global_position.distance_to(j.global_position) < 5.0:
 			medo = maxf(medo, 0.6)
 			break
+	for n: Node in get_tree().get_nodes_in_group("paciente_zero"):  # 27/12: o coração avisa que ele está perto
+		var pz := n as PacienteZero
+		var dp: float = pz.global_position.distance_to(j.global_position)
+		if pz.estado in [PacienteZero.CACA, PacienteZero.PERSEGUE] and dp < 25.0:
+			medo = maxf(medo, 0.9)
+		elif dp < 14.0:
+			medo = maxf(medo, 0.45)
 	var alvo_db: float = -80.0 if medo <= 0.0 else lerpf(-16.0, -2.0, medo)
 	_coracao.volume_db = move_toward(_coracao.volume_db, alvo_db, dt * 90.0)
 	_coracao.pitch_scale = lerpf(0.95, 1.25, medo)

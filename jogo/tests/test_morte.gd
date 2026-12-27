@@ -53,7 +53,7 @@ func _init() -> void:
 	if saco:
 		for e: Dictionary in saco.conteudo:
 			tem[e.tipo] = int(e.qtd)
-	ok(not tem.has("pistola") and tem.get("comida", 0) == 2 and tem.get("lanterna", 0) == 1, "no saco: comida e lanterna; a pistola da mão fica (%s)" % str(tem))
+	ok(not tem.has("pistola") and tem.get("comida", 0) == 2 and not tem.has("lanterna"), "no saco: comida; a lanterna e a pistola da mão ficam (%s)" % str(tem))
 	ok(not tem.has("municao") and j.mochila.conta("municao") > 0, "07/11: a munição fica com ele, não vai para o saco (%d)" % tem.get("municao", 0))
 	ok(not tem.has("facao") and j.mochila.conta("facao") == 1 and j.mochila.conta("pistola") == 1, "o facão e a arma da mão ficam com ele")
 	ok(j.arma == "pistola" and j.pistola.balas == balas, "a pistola fica na mão, com as balas do pente (%s, %d)" % [j.arma, j.pistola.balas])

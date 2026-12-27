@@ -424,6 +424,8 @@ func liga(j: Jogador) -> void:
 			_check = cf.get_value("historia", "check", Vector3.INF)
 			_stats = cf.get_value("historia", "stats", _stats)
 			ng = int(cf.get_value("historia", "ng", 0))
+			if Estacao.atual and multiplayer.is_server():
+				Estacao.atual.volta = ng
 			_tira_mochila(cf)
 			if not HISTORIA:
 				_check = Vector3.INF  # checkpoint de história (e da cidade antiga) não vale mais
@@ -454,6 +456,7 @@ func _poe_mochila(cf: ConfigFile) -> void:
 	for t: String in _j.fogos:
 		balas[t] = (_j.fogos[t] as Pistola).balas
 	cf.set_value("mochila", "balas", balas)
+	cf.set_value("mochila", "raridades", _j.raridades)  # 27/12: a arma lendária voltava comum ao reabrir o jogo
 	cf.set_value("mochila", "colete", _j.colete)
 	cf.set_value("mochila", "carga", _j.carga)
 	cf.set_value("mochila", "aliados", _j.meus_aliados().size())
@@ -465,6 +468,9 @@ func _tira_mochila(cf: ConfigFile) -> void:
 	var esp: Array = cf.get_value("mochila", "espacos", [])
 	for k in mini(esp.size(), Mochila.ESPACOS):
 		_j.mochila.espacos[k] = esp[k]
+	var rar: Variant = cf.get_value("mochila", "raridades", {})
+	if rar is Dictionary:
+		_j.raridades = rar
 	var balas: Dictionary = cf.get_value("mochila", "balas", {})
 	for t: String in balas:
 		if _j.fogos.has(t):
@@ -839,15 +845,19 @@ func novo_jogo_mais() -> void:
 
 ## 13/11 (dono: "o rádio vai ser pra conversar com outros sobreviventes, bots"): tocar no rádio abre perguntas; quem
 ## responde é um dos sobreviventes da floresta (bots). Eles também chamam sozinhos de tempos em tempos (horda, lobo à noite).
-const BOTS: Array[String] = ["MARCOS · acampamento do rio", "JÚLIA · torre de vigia", "VELHO TOM · vila", "RITA · serraria velha"]
+const BOTS: Array[String] = ["MARCOS · acampamento do rio", "JÚLIA · torre de vigia", "VELHO TOM · beira do lago", "RITA · serraria velha"]
 const PAPO: Array[String] = [
-	"Ainda tô vivo, se é o que quer saber. A floresta é mais segura que a cidade... menos à noite.",
+	"Ainda tô vivo, se é o que quer saber. A mata é mais segura que aquela estação... menos à noite.",
 	"Ouviu os lobos ontem? Eles andam em bando. Se ouvir uivo perto, sobe em alguma coisa.",
 	"Fogueira à noite esquenta e assa carne, mas a luz chama os mortos. Escolhe bem o lugar.",
 	"Tem saqueador no posto florestal. Gente armada. Não vai lá sozinho.",
 	"Água do rio mata a sede, mas já vi gente passar mal. Se tiver garrafa limpa, melhor.",
 	"Cervo é carne boa. Chega agachado pelo mato que ele demora a perceber.",
 	"Se achar outro sobrevivente amigo, chama pro grupo. Sozinho ninguém dura muito aqui.",
+	"Eu trabalhei na Estação Halverson. O doutor Varga injetou aquilo nele mesmo. Bala não segura ele. Luz ultravioleta, sim.",
+	"Se ouvir uma respiração grossa e seu coração disparar, apaga a lanterna, abaixa e se esconde. Não corre.",
+	"O doutor Varga não gosta de luz. Perto de fogueira ele para e fica olhando. Só não deixa apagar.",
+	"Entrou num armário com ele te olhando? Então já era. Some da vista dele primeiro, depois se esconde.",
 ]
 const RUMOS: Array[String] = ["norte", "nordeste", "leste", "sudeste", "sul", "sudoeste", "oeste", "noroeste"]
 var _menu_radio: VBoxContainer
@@ -862,7 +872,7 @@ func _monta_menu_radio() -> void:
 	_menu_radio.visible = false
 	add_child(_menu_radio)
 	for par: Array in [["ALGUÉM NA ESCUTA?", "oi"], ["ONDE TEM COISA BOA?", "loot"], ["TEM PERIGO PERTO?", "perigo"],
-			["PRECISO DE AJUDA", "ajuda"], ["REPETIR", "repete"]]:
+			["PRECISO DE AJUDA", "ajuda"], ["COMO EU SAIO DAQUI?", "saida"], ["REPETIR", "repete"]]:
 		var b := UiTema.botao(String(par[0]))
 		b.custom_minimum_size = Vector2(280, 48)
 		b.add_theme_font_size_override("font_size", 18)
@@ -888,6 +898,9 @@ func _pergunta(k: String) -> void:
 	var txt: String = ""
 	var p: Vector3 = _j.global_position
 	match k:
+		"saida":
+			quem = BOTS[1]
+			txt = _dica_saida(p)
 		"oi":
 			txt = PAPO[randi() % PAPO.size()]
 		"loot":
@@ -944,6 +957,26 @@ func _pergunta(k: String) -> void:
 	legenda("RÁDIO · " + quem, txt, 8.0)
 
 
+## 27/12: o caminho da fuga contado por quem conhece a estação, conforme o que você já tem (só quando pergunta).
+func _dica_saida(p: Vector3) -> String:
+	var est: Estacao = Estacao.atual
+	if est == null:
+		return "Daqui ninguém sai. O exército fechou tudo."
+	_alvo = est.global_position
+	Minimapa.destino = est.global_position
+	var d: float = Vector2(est.global_position.x - p.x, est.global_position.z - p.z).length()
+	if d > 45.0:
+		return "O exército fechou a região. Só tem um jeito: o túnel do bunker, dentro da Estação Halverson, uns %d metros pro %s. Marquei no mapa. A porta pede três cartões." % [roundi(d / 10.0) * 10, _rumo_de(est.global_position - p)]
+	var m: Mochila = _j.mochila
+	if not m.tem("cartao_verde"):
+		return "O cartão VERDE ficava com a doutora Okafor. Procura do lado dos dormitórios. Ele abre o laboratório: segue a faixa verde no chão."
+	if not m.tem("cartao_azul"):
+		return "O AZUL tá no laboratório, em cima de alguma bancada. Pega o filtro ultravioleta também. Vai precisar."
+	if not m.tem("cartao_amarelo"):
+		return "Falta o AMARELO. Fica na sala da segurança. Faixa azul no chão, porta azul."
+	return "Você tem os três! A porta redonda no fundo do laboratório. Vai tocar alarme e demora um minuto e meio pra abrir. Ele vai vir. Se prepara antes de ligar."
+
+
 ## Bots chamando sozinhos (horda perto, lobo à noite, papo).
 func _bots_chamam(dt: float) -> void:
 	_bots_t -= dt
@@ -954,7 +987,7 @@ func _bots_chamam(dt: float) -> void:
 	if _acordou:
 		_acordou = false
 		if principal and principal.bairro and principal.bairro.inicio_pos.is_finite() and _j.global_position.distance_to(principal.bairro.inicio_pos) < 40.0:
-			legenda("RÁDIO · ...", "...chhh... alguém na escuta?... chhh... se tá na mata, segue a trilha... a vila fica no fim dela... chhh... monta abrigo antes de escurecer...", 9.0)
+			legenda("RÁDIO · ...", "...chhh... alguém na escuta?... chhh... a saída... chhh... é pela Estação Halverson... segue a trilha... chhh... três cartões... não anda de luz acesa... ele vê...", 9.0)
 			return
 		_bots_t = randf_range(60.0, 120.0)
 		return

@@ -7,6 +7,9 @@ extends Node3D
 const CARTOES: Array[String] = ["verde", "azul", "amarelo"]
 const CONTAGEM: float = 90.0
 const ALCANCE: float = 2.6
+const ESPERA: float = 60.0    # em grupo: s depois do primeiro fugir até recomeçar
+var _fugiram: Dictionary = {}  # servidor: peer -> true
+var _espera: float = -1.0
 var contagem: float = -1.0    # servidor: s até abrir (< 0 = parada)
 var aberto: bool = false
 var _aviso_t: float = 0.0
@@ -87,7 +90,13 @@ func comeca() -> void:
 func _process(dt: float) -> void:
 	if _luz:
 		_luz.light_energy = 2.0 * (0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)) if contagem >= 0.0 else 0.0
-	if contagem < 0.0 or not (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		return
+	if _espera >= 0.0:
+		_espera -= dt
+		if _espera <= 0.0:
+			_recomeca.rpc()
+	if contagem < 0.0:
 		return
 	contagem -= dt
 	_aviso_t -= dt
@@ -124,4 +133,57 @@ func _abre() -> void:
 func _entrou(corpo: Node3D) -> void:
 	var j := corpo as Jogador
 	if aberto and j and j.local and j.vida > 0:
-		j.item_pego.emit("fugiu", 0)
+		j.foge()
+
+
+## Botão da tela de fuga.
+func pede_recomeco() -> void:
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		_quer_recomecar()
+	else:
+		_quer_recomecar.rpc_id(1)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _quer_recomecar() -> void:
+	if multiplayer.has_multiplayer_peer() and not multiplayer.is_server() or not aberto:
+		return
+	var id: int = multiplayer.get_remote_sender_id()
+	_fugiram[id if id != 0 else multiplayer.get_unique_id()] = true
+	if get_tree().get_nodes_in_group("jogadores").size() <= _fugiram.size():
+		_recomeca.rpc()
+	elif _espera < 0.0:
+		_espera = ESPERA
+		set_process(true)
+		var principal := get_tree().get_first_node_in_group("principal")
+		if principal:
+			principal.aviso_todos.rpc("UM DE VOCÊS FUGIU! O TÚNEL FECHA EM %d s" % int(ESPERA))
+
+
+## Todos: Novo Jogo+: porta fechada, cartões em outro lugar, portas trancadas e todo mundo no acampamento.
+@rpc("authority", "call_local", "reliable")
+func _recomeca() -> void:
+	Tarefas.ng += 1  # cada um guarda as suas voltas (Tarefas salva); o lugar dos cartões é o da sala (Estacao.volta)
+	_fugiram.clear()
+	_espera = -1.0
+	contagem = -1.0
+	aberto = false
+	set_process(false)
+	if _disco:
+		_disco.position.x = 0.0
+		_luz.light_energy = 0.0
+	var est := get_parent() as Estacao
+	if est and est.is_multiplayer_authority():
+		est.recomeca()
+	var principal := get_tree().get_first_node_in_group("principal")
+	if principal == null:
+		return
+	var j: Jogador = principal.jogador
+	if j and is_instance_valid(j) and principal.bairro:
+		j.recomeca(principal.bairro.inicio_pos + Vector3(randf_range(-1.5, 1.5), 0.3, randf_range(-1.5, 1.5)))
+	if principal.controles:
+		principal.controles.fecha_fuga()
+	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
+		for pz: Node in get_tree().get_nodes_in_group("paciente_zero"):
+			pz.queue_free()
+		principal.solta_paciente_zero()

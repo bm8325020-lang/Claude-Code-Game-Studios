@@ -10,6 +10,7 @@ var main: Node3D
 var j: Jogador
 var e: Estacao
 var eventos: Array = []
+var presos: int = 0
 
 
 func ok(c: bool, msg: String) -> void:
@@ -31,6 +32,9 @@ func vai(alvo: Vector3, perto: float = 0.8, limite: float = 40.0) -> bool:
 	var caminho: PackedVector3Array = []
 	var k: int = 0
 	var refaz: float = 0.0
+	var onde: Vector3 = Vector3.INF
+	var lado: float = 1.0
+	var lado_t: float = 0.0
 	while t < limite:
 		t += 1.0 / 60.0
 		refaz -= 1.0 / 60.0
@@ -45,9 +49,21 @@ func vai(alvo: Vector3, perto: float = 0.8, limite: float = 40.0) -> bool:
 			k = 1
 		while k < caminho.size() - 1 and Vector2(caminho[k].x - p.x, caminho[k].z - p.z).length() < 0.35:
 			k += 1
+		var pt: Porta = j.porta_perto()
+		if pt and not pt.aberta and pt.cartao == "" and pt.centro().distance_to(p) < 1.3 and refaz < 0.9:
+			j.entrada["move"] = Vector2.ZERO
+			await usa()
+			continue
 		var d: Vector3 = (caminho[k] if k < caminho.size() else alvo) - p
+		if fmod(t, 0.5) < 1.0 / 60.0:  # preso num tronco ou quina: anda de lado um pouco, como qualquer pessoa
+			if onde.distance_to(p) < 0.4:
+				lado_t = 0.6
+				lado = -lado
+				presos += 1
+			onde = p
+		lado_t -= 1.0 / 60.0
 		j.camera.virar(atan2(-d.x, -d.z), 0.0)
-		j.entrada["move"] = Vector2(0, 1)
+		j.entrada["move"] = Vector2(lado, 0.3) if lado_t > 0.0 else Vector2(0, 1)
 		await physics_frame
 	j.entrada["move"] = Vector2.ZERO
 	return false
@@ -110,9 +126,26 @@ func _init() -> void:
 	await frames(60)
 	await vai(bk.global_position + e.global_basis.z * 0.9, 0.4, 5.0)
 	ok(eventos.has("fugiu"), "foge pelo túnel")
+	ok(j.fugiu and j.escondido, "quem fugiu fica fora da partida")
+	# Novo Jogo+: recomeça no acampamento, sem cartões, portas trancadas, cartões em outro lugar
+	var verde0: Vector3 = (e.get_node("CartaoVerde") as Item).position
+	bk.pede_recomeco()
+	await frames(20)
+	ok(not j.fugiu and not j.escondido and j.collision_mask != 0 and j.global_position.distance_to(main.bairro.inicio_pos) < 5.0, "recomeça no acampamento")
+	ok(not j.mochila.tem("cartao_verde") and not j.mochila.tem("filtro_uv"), "sem os cartões")
+	ok((e.get_node("PortaLab") as Porta).cartao == "verde" and not (e.get_node("PortaLab") as Porta).aberta and not bk.aberto, "portas trancadas e bunker fechado")
+	ok((e.get_node("CartaoVerde") as Item).position != verde0 and (e.get_node("CartaoVerde") as Item).ativo, "cartões em outro lugar")
+	ok(get_nodes_in_group("paciente_zero").size() == 1, "o Paciente Zero está de volta")
+	for pz: Node in get_nodes_in_group("paciente_zero"):
+		pz.free()
+	for n: String in ["PortaLab", "PortaSeguranca"]:
+		(e.get_node(n) as Porta).cartao = ""
+	j.global_position = e.to_global(Vector3(-12, 0.3, 0))
+	await frames(5)
 	# esconderijos: dá para chegar e entrar em cada um
 	for h: Esconderijo in get_nodes_in_group("esconderijos"):
 		var c: bool = await vai(h.ponto_saida(), 0.6, 25.0)
 		ok(c and Esconderijo.perto(self, j.global_position) != null, "chega no esconderijo %s (%s)" % [h.name, str(e.to_local(j.global_position).snapped(Vector3.ONE * 0.1))])
+	print("PARTIDA engates resolvidos andando de lado: ", presos)
 	print("%s: %d checks, %d falhas" % ["PASS" if falhas == 0 else "FAIL", checks, falhas])
 	quit(0 if falhas == 0 else 1)

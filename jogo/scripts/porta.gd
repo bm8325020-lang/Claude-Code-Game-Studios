@@ -22,6 +22,9 @@ var cartao: String = ""
 ## Cor da folha (madeira; o portão da quarentena é grade de metal escura).
 var cor: Color = Color(0.36, 0.25, 0.16)
 
+## Para que lado a folha abre (vai pela rede antes de `aberta`): sempre para longe de quem abre (27/12: a folha vinha na
+## cara de quem abria e prensava a pessoa contra o batente).
+var para: int = -1
 var aberta: bool = false:
 	set(v):
 		aberta = v
@@ -77,7 +80,7 @@ func _ready() -> void:
 	mac.position = Vector3(largura - 0.12, 1.0, 0.06)
 	_folha.add_child(mac)
 	var cfg := SceneReplicationConfig.new()
-	for p: String in [".:aberta", ".:vida", ".:cartao"]:
+	for p: String in [".:para", ".:aberta", ".:vida", ".:cartao"]:
 		cfg.add_property(NodePath(p))
 		cfg.property_set_replication_mode(NodePath(p), SceneReplicationConfig.REPLICATION_MODE_ON_CHANGE)
 	var sync := MultiplayerSynchronizer.new()
@@ -93,7 +96,7 @@ func _anima() -> void:
 	if _tw:
 		_tw.kill()
 	_tw = create_tween()
-	_tw.tween_property(_folha, "rotation:y", deg_to_rad(-100.0) if aberta else 0.0, 0.45).set_trans(Tween.TRANS_SINE)
+	_tw.tween_property(_folha, "rotation:y", deg_to_rad(100.0 * para) if aberta else 0.0, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 ## Centro da passagem (para saber se alguém está perto).
@@ -148,6 +151,8 @@ func acao() -> String:
 		return ""
 	if blindada:
 		return "trancado: precisa de BOMBA"
+	if cartao != "" and not aberta:
+		return "porta trancada: cartão " + cartao.to_upper()
 	return "fechar porta" if aberta else "abrir porta"
 
 
@@ -171,11 +176,35 @@ func alterna_por(j: Jogador) -> void:
 	if cartao != "":
 		cartao = ""  # shortcut: o servidor confia que o cliente tem o cartão (Jogador confere antes de pedir)
 	if barricada:  # quem está dentro arranca as tábuas para sair
-		_tira_tabuas.rpc() if multiplayer.has_multiplayer_peer() else _tira_tabuas()
+		_tira_tabuas.rpc()
 	var d: Vector3 = centro() - j.global_position
 	if Vector2(d.x, d.z).length() > ALCANCE + 0.6:
 		return
-	aberta = not aberta
+	if aberta:
+		aberta = false
+	else:
+		abre_de(j.global_position)
+
+
+## Servidor: abre para o lado de lá de quem está em `pos`.
+func abre_de(pos: Vector3) -> void:
+	if aberta:
+		return
+	para = 1 if to_local(pos).z > 0.0 else -1
+	aberta = true
+
+
+## Servidor: porta de cartão aberta pelo Paciente Zero fecha sozinha em `s` s; espera sair quem estiver no vão. Se
+## alguém a destrancou nesse meio tempo, fica como está.
+func fecha_em(s: float) -> void:
+	get_tree().create_timer(s).timeout.connect(func() -> void:
+		if not is_inside_tree() or cartao == "" or not aberta:
+			return
+		for n: Node3D in get_tree().get_nodes_in_group("jogadores") + get_tree().get_nodes_in_group("paciente_zero"):
+			if n.global_position.distance_to(centro()) < 1.1:
+				fecha_em(0.7)
+				return
+		aberta = false)
 
 
 ## Servidor: soco de zumbi na porta fechada.

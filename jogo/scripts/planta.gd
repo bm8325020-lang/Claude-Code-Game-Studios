@@ -281,6 +281,7 @@ static func _lote(b: Bairro, modelo: String, pedacos: Dictionary) -> void:
 			for t: Transform3D in ts:
 				for f: Array in formas:
 					PhysicsServer3D.body_add_shape(rid, (f[0] as Shape3D).get_rid(), t * (f[1] as Transform3D))
+					_anota_tronco(b.global_transform * t * (f[1] as Transform3D), f[0])
 			_corpos.append(rid)
 			if not b.tree_exiting.is_connected(_solta_corpos):
 				b.tree_exiting.connect(_solta_corpos)
@@ -300,7 +301,80 @@ const SUB: float = 50.0
 static var _corpos: Array[RID] = []
 
 
+## Troncos por quadrado de TRONCO_CEL m (x, z, raio; mundo): a malha de navegação não os conhece (30 mil furos deixariam
+## a busca de caminho cara demais no celular), então quem anda consulta aqui e contorna antes de bater. Sem raio de física.
+const TRONCO_CEL: float = 4.0
+const TRONCO_VE: float = 2.2     # m à frente
+static var troncos: Dictionary = {}
+
+
+static func _anota_tronco(t: Transform3D, f: Shape3D) -> void:
+	var r: float = 0.4
+	if f is CylinderShape3D:
+		r = (f as CylinderShape3D).radius
+	elif f is CapsuleShape3D:
+		r = (f as CapsuleShape3D).radius
+	elif f is BoxShape3D:
+		r = Vector2((f as BoxShape3D).size.x, (f as BoxShape3D).size.z).length() * 0.5
+	r *= t.basis.get_scale().x
+	var k := Vector2i(floori(t.origin.x / TRONCO_CEL), floori(t.origin.z / TRONCO_CEL))
+	if not troncos.has(k):
+		troncos[k] = PackedVector3Array()
+	troncos[k] = troncos[k] + PackedVector3Array([Vector3(t.origin.x, t.origin.z, r)])
+
+
+## Tem tronco por perto (até ~4-8 m)?
+static func na_mata(pos: Vector3) -> bool:
+	var c := Vector2i(floori(pos.x / TRONCO_CEL), floori(pos.z / TRONCO_CEL))
+	for x in range(c.x - 1, c.x + 2):
+		for z in range(c.y - 1, c.y + 2):
+			if troncos.has(Vector2i(x, z)):
+				return true
+	return false
+
+
+## Direção (unitária, no chão) de quem está em `pos`, tem `raio` e quer ir para `dir`, contornando os troncos perto.
+## `lado` desempata quem vem bem no meio (+1/-1; cada um com o seu, para o bando se dividir em volta da árvore).
+static func contorna(pos: Vector3, dir: Vector3, raio: float, lado: float = 1.0) -> Vector3:
+	if troncos.is_empty():
+		return dir
+	var p := Vector2(pos.x, pos.z)
+	var d := Vector2(dir.x, dir.z).normalized()
+	var perto: Array[Vector3] = []
+	var c := Vector2i(floori(p.x / TRONCO_CEL), floori(p.y / TRONCO_CEL))
+	for x in range(c.x - 1, c.x + 2):
+		for z in range(c.y - 1, c.y + 2):
+			var q: Variant = troncos.get(Vector2i(x, z))
+			if q != null:
+				for t: Vector3 in q as PackedVector3Array:
+					if Vector2(t.x - p.x, t.y - p.y).length() < t.z + raio + TRONCO_VE:
+						perto.append(t)
+	if _aberto(p, d, raio, perto):
+		return dir
+	for k in range(1, 8):  # abre de 16 em 16 graus, primeiro para o lado de cada um, até a primeira direção livre
+		for s: float in [signf(lado), -signf(lado)]:
+			var g: Vector2 = d.rotated(s * k * 0.28)
+			if _aberto(p, g, raio, perto):
+				return Vector3(g.x, 0.0, g.y)
+	return dir
+
+
+static func _aberto(p: Vector2, d: Vector2, raio: float, perto: Array[Vector3]) -> bool:
+	for t: Vector3 in perto:
+		var a: Vector2 = Vector2(t.x, t.y) - p
+		var folga: float = t.z + raio + 0.08
+		var frente: float = a.dot(d)
+		var longe: float = a.length()
+		if longe < folga:
+			if frente > longe * 0.2:
+				return false  # encostado: só não pode empurrar para dentro
+		elif frente > 0.0 and absf(a.cross(d)) < folga:
+			return false
+	return true
+
+
 static func _solta_corpos() -> void:
+	troncos.clear()
 	for rid: RID in _corpos:
 		PhysicsServer3D.free_rid(rid)
 	_corpos.clear()

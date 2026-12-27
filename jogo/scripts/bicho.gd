@@ -238,7 +238,8 @@ func _physics_process(dt: float) -> void:
 		quer.y = 0.0
 		quer = quer.normalized() * 0.7
 	if quer.length() > 0.01:
-		var dir: Vector3 = quer.normalized().rotated(Vector3.UP, _desvio)
+		var dir: Vector3 = Planta.contorna(global_position, quer.normalized(), float(t.raio), 1.0 if get_instance_id() % 2 else -1.0) \
+			.rotated(Vector3.UP, _desvio)
 		velocity.x = dir.x * vel * minf(quer.length(), 1.0)
 		velocity.z = dir.z * vel * minf(quer.length(), 1.0)
 		modelo.rotation.y = lerp_angle(modelo.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-8.0 * dt))

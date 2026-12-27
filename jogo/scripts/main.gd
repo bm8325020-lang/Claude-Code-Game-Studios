@@ -486,9 +486,8 @@ func _process(dt: float) -> void:
 	if not _base_lida and bairro and (not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
 		_base_lida = true
 		_carrega_base()
-		if Estacao.atual and not _testando() and get_tree().get_nodes_in_group("paciente_zero").is_empty():
-			# 14/11 (ESTACAO.md): o Paciente Zero começa no laboratório
-			spawner_zumbis.spawn({"pos": Estacao.atual.to_global(Vector3(2.0, 0.2, -8.0)), "pz": true})
+		if not _testando() and get_tree().get_nodes_in_group("paciente_zero").is_empty():
+			solta_paciente_zero()
 	if relay and multiplayer.multiplayer_peer != relay:
 		relay.poll()  # na tela de salas (ainda não é a conexão do jogo)
 	if multiplayer.has_multiplayer_peer() and multiplayer.is_server():
@@ -1031,6 +1030,12 @@ func _poe_zumbis() -> void:
 
 var bichos_no: Node3D
 var spawner_bichos: MultiplayerSpawner
+
+
+## Servidor (14/11, ESTACAO.md): o Paciente Zero começa no fundo do laboratório.
+func solta_paciente_zero() -> void:
+	if Estacao.atual and is_instance_valid(Estacao.atual):
+		spawner_zumbis.spawn({"pos": Estacao.atual.to_global(Vector3(2.0, 0.2, -8.0)), "pz": true})
 
 
 func _cria_zumbi(dados: Dictionary) -> Node:
