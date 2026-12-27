@@ -54,7 +54,11 @@ func _init() -> void:
 		if lobo:
 			var ini: Vector3 = lobo.global_position
 			await espera_ms(1500)
-			ok(lobo.global_position.distance_to(ini) > 0.5, "o lobo anda no cliente (%.1f m)" % lobo.global_position.distance_to(ini))
+			# nasce a 6 m do servidor e corre a 6 m/s: se já está colado em alguém, andou antes de o cliente medir
+			var perto: float = INF
+			for j: Node in main.jogadores.get_children():
+				perto = minf(perto, (j as Node3D).global_position.distance_to(lobo.global_position))
+			ok(lobo.global_position.distance_to(ini) > 0.5 or perto < 2.5, "o lobo anda no cliente (%.1f m, a %.1f m do mais perto)" % [lobo.global_position.distance_to(ini), perto])
 			lobo.levar_golpe(25, Vector3.RIGHT, main.jogador)
 			await espera_ms(2500)
 	print("BICHO_REDE %s: %s %s" % [papel, "PASS" if falhas.is_empty() else "FAIL", ", ".join(falhas)])
