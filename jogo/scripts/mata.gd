@@ -102,6 +102,8 @@ func _process(dt: float) -> void:
 		visible = not fechado
 		for g: Node3D in get_tree().get_nodes_in_group("grama"):
 			g.visible = not fechado
+		for g: Node3D in get_tree().get_nodes_in_group("so_fora") + get_tree().get_nodes_in_group("sol"):
+			g.visible = not fechado  # chão da mata, sol e a sombra dele
 	if fechado or q == _q and l.distance_to(_de) < PASSO and absf(wrapf(ang - _ang, -180.0, 180.0)) < GIRO:
 		return
 	_de = l

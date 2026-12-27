@@ -112,6 +112,8 @@ var tem_lanterna: bool = true:
 ## Mochila (os 6 primeiros espaços são a barra rápida). Comida, água e a reserva da pistola moram aqui.
 var mochila := Mochila.new()
 var _lanterna: SpotLight3D
+var _luz_perto: float = 1.0
+var _luz_alvo: float = 1.0
 var _pegando: float = 0.0       # > 0: abaixado pegando um item (não anda)
 const PEGAR_DUR: float = 1.2  # = clipe "pegar" (abaixa até o chão e levanta)
 var _lanterna_mao: Node3D
@@ -2677,6 +2679,13 @@ func _atualiza_lanterna() -> void:
 			forca *= 0.55 + 0.45 * float(randf() > 0.04)  # pilha fraca: pisca
 	# 06/11 terror: lanterna mais forte e trêmula de leve (pilha velha); de noite ela é o que deixa ver
 	_lanterna.light_energy = (6.0 + sin(Time.get_ticks_msec() * 0.013) * 0.25 + (0.0 if randf() > 0.003 else -4.0)) * forca
+	if local and camera and forca > 0.0:  # o olho se acostuma: de cara na parede a luz não estoura em branco
+		if Engine.get_process_frames() % 6 == 0:
+			var de: Vector3 = camera.cam.global_position
+			var r := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(de, de - camera.cam.global_basis.z * 6.0, 1 | 8, [get_rid()]))
+			_luz_alvo = clampf(de.distance_to(r.position) / 6.0, 0.22, 1.0) if not r.is_empty() else 1.0
+		_luz_perto = lerpf(_luz_perto, _luz_alvo, 1.0 - exp(-6.0 * get_process_delta_time()))
+		_lanterna.light_energy *= _luz_perto
 	_lanterna.visible = forca > 0.0
 	_lente_mat.emission_energy_multiplier = 3.0 * forca
 	if forca > 0.0:

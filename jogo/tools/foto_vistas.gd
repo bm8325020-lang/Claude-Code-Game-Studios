@@ -24,6 +24,8 @@ func _init() -> void:
 	j.vida = 1000000000
 	main.controles.visible = args.size() > 4 and args[4] == "1"
 	for z in main.zumbis.get_children(): z.free()
+	if OS.has_environment("BUNKER"):  # porta do bunker já aberta
+		get_first_node_in_group("bunker").call("_abre")
 	var vs: PackedStringArray = args[1].split(";")
 	var o := Image.create(1280, 360 * ((vs.size() + 1) / 2), false, Image.FORMAT_RGB8)
 	for k in vs.size():

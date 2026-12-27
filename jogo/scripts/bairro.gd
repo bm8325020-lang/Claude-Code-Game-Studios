@@ -284,30 +284,42 @@ func _malha_chao() -> void:
 	var passo: int = 6  # anti-lag 06/11: era 3 (268 mil triângulos, 4x mais com as sombras); a colisão segue de 1 m
 	var n: int = (_lado_mapa - 1) / passo + 1
 	var meio: float = (_lado_mapa - 1) * 0.5
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for zi in n:
-		for xi in n:
-			var x: int = mini(xi * passo, _lado_mapa - 1)
-			var z: int = mini(zi * passo, _lado_mapa - 1)
-			st.set_uv(Vector2(x, z))
-			st.add_vertex(Vector3(x - meio, _alturas[z * _lado_mapa + x] + 0.01, z - meio))
-	for zi in n - 1:
-		for xi in n - 1:
-			var i: int = zi * n + xi
-			st.add_index(i)
-			st.add_index(i + 1)
-			st.add_index(i + n)
-			st.add_index(i + 1)
-			st.add_index(i + n + 1)
-			st.add_index(i + n)
-	st.generate_normals()
-	var mi := MeshInstance3D.new()
-	mi.name = "MalhaChao"
-	mi.mesh = st.commit()
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # o chão só recebe sombra
-	mi.material_override = Enfeites.chao()
-	add_child(mi)
+	var ponto := func(xi: int, zi: int) -> Vector3:
+		var x: int = clampi(xi * passo, 0, _lado_mapa - 1)
+		var z: int = clampi(zi * passo, 0, _lado_mapa - 1)
+		return Vector3(x - meio, _alturas[z * _lado_mapa + x] + 0.01, z - meio)
+	var mat := Enfeites.chao()
+	var fatia: int = ceili((n - 1) / 5.0)  # 27/12: 25 pedaços; a câmera só desenha os que vê (era o mapa todo sempre)
+	for bz in 5:
+		for bx in 5:
+			var x0: int = bx * fatia
+			var z0: int = bz * fatia
+			var lx: int = mini(fatia, n - 1 - x0)
+			var lz: int = mini(fatia, n - 1 - z0)
+			if lx <= 0 or lz <= 0:
+				continue
+			var st := SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			for zi in lz + 1:
+				for xi in lx + 1:
+					var gx: int = x0 + xi
+					var gz: int = z0 + zi
+					var a: Vector3 = ponto.call(gx + 1, gz) - ponto.call(gx - 1, gz)  # normal pelos vizinhos: sem emenda entre pedaços
+					var b: Vector3 = ponto.call(gx, gz + 1) - ponto.call(gx, gz - 1)
+					st.set_normal(b.cross(a).normalized())
+					st.add_vertex(ponto.call(gx, gz))
+			for zi in lz:
+				for xi in lx:
+					var i: int = zi * (lx + 1) + xi
+					for k: int in [i, i + 1, i + lx + 1, i + 1, i + lx + 2, i + lx + 1]:
+						st.add_index(k)
+			var mi := MeshInstance3D.new()
+			mi.name = "MalhaChao_%d_%d" % [bx, bz]
+			mi.mesh = st.commit()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # o chão só recebe sombra
+			mi.material_override = mat
+			mi.add_to_group("so_fora")
+			add_child(mi)
 
 
 func _agua(pts: Array, meia: float, y: float) -> void:

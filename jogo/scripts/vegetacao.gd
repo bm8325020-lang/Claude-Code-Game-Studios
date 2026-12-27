@@ -104,7 +104,9 @@ static func malhas(especie: String) -> Array:
 	var e: Array = ESPECIES.get(especie, [])
 	var lista: Array = []
 	var arq: String = PASTA + "%s/%s.gltf" % [e[0], String(e[0]).get_file()] if not e.is_empty() else ""
-	if arq != "" and ResourceLoader.exists(arq):
+	if MOITAS.has(especie):
+		lista.append([_moita(MOITAS[especie]), Transform3D.IDENTITY])
+	elif arq != "" and ResourceLoader.exists(arq):
 		var cena: Node3D = (load(arq) as PackedScene).instantiate()
 		for mi: MeshInstance3D in cena.find_children("*", "MeshInstance3D", true, false):
 			if e[1] != "" and String(mi.name) != e[1] and String(mi.get_parent().name) != e[1]:
@@ -113,8 +115,11 @@ static func malhas(especie: String) -> Array:
 			if e[1] != "":
 				t.origin = Vector3.ZERO  # o pacote vem com as plantas lado a lado
 			var pronta: Mesh = _com_vento(mi.mesh, e[2], e[3], especie in PINTADAS)
-			if especie.begins_with("sequoia") and pronta.get_surface_count() > 1:  # casca vermelho-vivo demais para a mata escura
-				(pronta.surface_get_material(1) as ShaderMaterial).set_shader_parameter("cor", Color(0.5, 0.72, 0.78))
+			if especie in Mata.ARVORES:  # casca: textura de verdade, quase cinza (em cor lisa ficava vermelho-neon na lanterna)
+				for s in pronta.get_surface_count():
+					var sm := pronta.surface_get_material(s) as ShaderMaterial
+					sm.set_shader_parameter("arvore", true)
+					sm.set_shader_parameter("casca", float(sm.get_shader_parameter("corte")) == 0.0)
 			lista.append([pronta, t])
 		cena.free()
 	var tronco: Shape3D = null
@@ -131,6 +136,51 @@ static func malhas(especie: String) -> Array:
 static func tronco(especie: String) -> Shape3D:
 	malhas(especie)
 	return _cache[especie][1]
+
+
+## Moita feita em código (27/12: as prontas eram um ovo verde liso): folhas soltas em volta de um miolo, escuras por
+## dentro e claras na ponta, com frutinhas ou não. Um terço dos triângulos da antiga.
+const MOITAS: Dictionary = {"moita_e": 0, "frutinha_q": 14}
+
+static func _moita(frutas: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 + frutas
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 150:
+		var y: float = 1.0 - 1.15 * (k + 0.5) / 150.0  # espalha por igual (espiral), da copa até quase o chão
+		var a: float = k * 2.39996
+		var d := Vector3(cos(a) * sqrt(maxf(1.0 - y * y, 0.0)), y, sin(a) * sqrt(maxf(1.0 - y * y, 0.0))).normalized()
+		var raio: float = rng.randf_range(0.38, 0.62) * (1.0 + 0.22 * sin(a * 3.0 + y * 4.0))
+		var pe: Vector3 = d * raio * Vector3(1.0, 0.85, 1.0) + Vector3(0, 0.24, 0)
+		var u: Vector3 = (d + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.1, 0.7), rng.randf_range(-0.5, 0.5))).normalized()
+		var lado: Vector3 = u.cross(Vector3(rng.randf_range(-1, 1), 0.4, rng.randf_range(-1, 1))).normalized()
+		var comp: float = rng.randf_range(0.2, 0.36)
+		var claro: float = clampf(raio * 1.1 + d.y * 0.35, 0.25, 1.0) * rng.randf_range(0.8, 1.15)
+		var verde: Color = Color(0.16, 0.25, 0.09).lerp(Color(0.32, 0.36, 0.13), rng.randf() * 0.7) * claro
+		var v: Array[Vector3] = [pe, pe + u * comp * 0.45 + lado * comp * 0.24, pe + u * comp, pe + u * comp * 0.45 - lado * comp * 0.24]
+		for i: int in [0, 1, 2, 0, 2, 3]:
+			st.set_color(verde * (0.35 if i == 0 else (1.5 if i == 2 else 1.0)))
+			st.set_normal((d + Vector3.UP * 0.35).normalized())
+			st.add_vertex(v[i])
+	for k in frutas:
+		var a: float = k * 2.39996 + 0.6
+		var y: float = rng.randf_range(0.0, 0.85)
+		var c := Vector3(cos(a) * sqrt(1.0 - y * y), y * 0.85, sin(a) * sqrt(1.0 - y * y)) * 0.72 + Vector3(0, 0.24, 0)
+		for f in 8:
+			var sx := Vector3(1 if f & 1 else -1, 1 if f & 2 else -1, 1 if f & 4 else -1)
+			st.set_color(Color(0.55, 0.05, 0.05))
+			st.set_normal(sx.normalized())
+			for e: Vector3 in [Vector3(sx.x, 0, 0), Vector3(0, sx.y, 0), Vector3(0, 0, sx.z)]:
+				st.add_vertex(c + e * 0.05)
+	st.index()
+	var m: ArrayMesh = st.commit()
+	var sm := ShaderMaterial.new()
+	sm.shader = _shader()
+	sm.set_shader_parameter("balanco", 0.8)
+	sm.set_shader_parameter("altura", 1.3)
+	m.surface_set_material(0, sm)
+	return m
 
 
 static func _com_vento(origem: Mesh, tinta: Color, balanco: float, pintada: bool = false) -> Mesh:
@@ -180,6 +230,8 @@ uniform sampler2D tex_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform bool tem_tex = false;
 uniform bool tem_n = false;
 uniform bool liso = false;
+uniform bool casca = false;
+uniform bool arvore = false;
 uniform vec3 cor_lisa : source_color = vec3(0.4, 0.6, 0.25);
 uniform vec4 cor : source_color = vec4(1.0);
 uniform vec4 cor_base : source_color = vec4(1.0);
@@ -198,6 +250,12 @@ void fragment() {
 	vec4 c = tem_tex ? texture(tex, UV) : vec4(1.0);
 	if (corte > 0.0 && c.a < corte) discard;
 	ALBEDO = (liso ? cor_lisa * (0.85 + 0.3 * UV.y) : c.rgb * cor_base.rgb * cor.rgb) * COLOR.rgb;
+	if (arvore) {  // o pinheiro tem tronco e folha no mesmo material: o avermelhado é casca
+		vec3 k = c.rgb * cor_base.rgb * COLOR.rgb;
+		float l = dot(k, vec3(0.3, 0.55, 0.15));
+		float ca = casca ? 1.0 : smoothstep(0.0, 0.05, k.r - k.g);
+		ALBEDO = mix(mix(vec3(l), k, 0.75), mix(vec3(l) * vec3(1.05, 0.98, 0.9), k, 0.2) * 0.8, ca);
+	}
 	if (tem_n && !liso) NORMAL_MAP = texture(tex_n, UV).rgb;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;

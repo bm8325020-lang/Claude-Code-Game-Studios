@@ -17,7 +17,9 @@ var _chao: Array = []     # [{no, voando, vel, t}]
 var _papeis: Array = []   # [{no, vel, giro}]
 var _t: float = 0.0
 var _rng := RandomNumberGenerator.new()
-var _preto: StandardMaterial3D
+var _lote_corvos: MultiMesh   # todos num desenho só (27/12: eram 4 peças soltas por corvo, até 64 desenhos)
+var _lote_papeis: MultiMesh
+var _corvos: Array[Node3D] = []
 var _som_bando: AudioStreamPlayer3D
 
 
@@ -26,10 +28,6 @@ func _ready() -> void:
 		set_process(false)
 		return
 	_rng.randomize()
-	_preto = StandardMaterial3D.new()
-	_preto.albedo_color = Color(0.03, 0.03, 0.035)
-	_preto.roughness = 0.6
-	_preto.cull_mode = BaseMaterial3D.CULL_DISABLED
 	for b in BANDOS:
 		var corvos: Array = []
 		for k in POR_BANDO:
@@ -38,18 +36,18 @@ func _ready() -> void:
 	_poeira = _monta_poeira()
 	for k in NO_CHAO:
 		_chao.append({"no": _corvo(), "voando": false, "vel": Vector3.ZERO, "t": 0.0, "pos": Vector3.INF})
+	for k in PAPEIS:
+		var no := Node3D.new()
+		add_child(no)
+		_papeis.append({"no": no, "vel": 0.0, "giro": Vector3(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2), _rng.randf_range(-3, 3)), "pos": Vector3.INF})
 	var papel := StandardMaterial3D.new()
 	papel.albedo_color = Color(0.82, 0.8, 0.72)
 	papel.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for k in PAPEIS:
-		var mi := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(0.24, 0.32)
-		mi.mesh = q
-		mi.material_override = papel
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(mi)
-		_papeis.append({"no": mi, "vel": 0.0, "giro": Vector3(_rng.randf_range(-3, 3), _rng.randf_range(-2, 2), _rng.randf_range(-3, 3)), "pos": Vector3.INF})
+	var q := QuadMesh.new()
+	q.size = Vector2(0.24, 0.32)
+	q.material = papel
+	_lote_papeis = _lote(q, PAPEIS)
+	_lote_corvos = _lote(_malha_corvo(), _corvos.size())
 	_som_bando = AudioStreamPlayer3D.new()
 	_som_bando.stream = load("res://assets/sons/amb/corvos.ogg")
 	_som_bando.unit_size = 25.0
@@ -57,37 +55,73 @@ func _ready() -> void:
 	add_child(_som_bando)
 
 
-## Corvo feito em código: corpo, cabeça e bico; as asas batem no _process (filhos "AsaE"/"AsaD").
+## Um corvo é só um ponto que anda (a meta "asa" diz o ângulo da batida); quem desenha é o lote.
 func _corvo() -> Node3D:
 	var c := Node3D.new()
 	add_child(c)
-	var corpo := MeshInstance3D.new()
-	var esf := SphereMesh.new()
-	esf.radius = 0.09
-	esf.height = 0.18
-	esf.radial_segments = 6
-	esf.rings = 3
-	corpo.mesh = esf
-	corpo.scale = Vector3(1.0, 0.9, 2.2)
-	corpo.material_override = _preto
-	c.add_child(corpo)
-	var cab := MeshInstance3D.new()
-	cab.mesh = esf
-	cab.scale = Vector3.ONE * 0.6
-	cab.position = Vector3(0, 0.04, -0.22)
-	cab.material_override = _preto
-	c.add_child(cab)
-	for lado in [-1.0, 1.0]:
-		var asa := MeshInstance3D.new()
-		var q := QuadMesh.new()
-		q.size = Vector2(0.38, 0.2)
-		q.center_offset = Vector3(lado * 0.19, 0, 0)
-		q.orientation = PlaneMesh.FACE_Y
-		asa.mesh = q
-		asa.material_override = _preto
-		asa.name = "AsaE" if lado < 0 else "AsaD"
-		c.add_child(asa)
+	c.set_meta("asa", 0.0)
+	_corvos.append(c)
 	return c
+
+
+func _lote(malha: Mesh, n: int) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = malha
+	mm.instance_count = n
+	mm.custom_aabb = AABB(Vector3.ONE * -20000.0, Vector3.ONE * 40000.0)
+	var no := MultiMeshInstance3D.new()
+	no.multimesh = mm
+	no.top_level = true
+	no.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	no.set_meta("sem_estilo", true)
+	add_child(no)
+	return mm
+
+
+## Corpo, cabeça, bico, rabo e as duas asas numa malha; UV.x = de que lado é a asa (o shader gira pelo INSTANCE_CUSTOM.x).
+static func _malha_corvo() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_uv(Vector2.ZERO)
+	for g: Array in [[Vector3(0, 0, 0), Vector3(0.09, 0.08, 0.2)], [Vector3(0, 0.05, -0.21), Vector3(0.055, 0.055, 0.07)]]:
+		for f in 8:
+			var sg := Vector3(1 if f & 1 else -1, 1 if f & 2 else -1, 1 if f & 4 else -1)
+			var t: Array[Vector3] = [Vector3(sg.x, 0, 0) * (g[1] as Vector3), Vector3(0, sg.y, 0) * (g[1] as Vector3), Vector3(0, 0, sg.z) * (g[1] as Vector3)]
+			st.set_normal(sg.normalized())
+			for v: Vector3 in t:
+				st.add_vertex(v + g[0])
+	st.set_normal(Vector3.UP)
+	for v: Vector3 in [Vector3(-0.02, 0.05, -0.27), Vector3(0.02, 0.05, -0.27), Vector3(0, 0.035, -0.36), Vector3(-0.03, 0.01, 0.15), Vector3(0.03, 0.01, 0.15), Vector3(-0.08, 0.0, 0.36), Vector3(0.03, 0.01, 0.15), Vector3(0.08, 0.0, 0.36), Vector3(-0.08, 0.0, 0.36)]:
+		st.add_vertex(v)
+	for lado: float in [-1.0, 1.0]:
+		st.set_uv(Vector2(lado, 0))
+		for v: Vector3 in [Vector3(0.03, 0.02, -0.12), Vector3(0.24, 0.02, -0.15), Vector3(0.03, 0.02, 0.1), Vector3(0.24, 0.02, -0.15), Vector3(0.22, 0.02, 0.09), Vector3(0.03, 0.02, 0.1), Vector3(0.24, 0.02, -0.15), Vector3(0.46, 0.02, 0.02), Vector3(0.22, 0.02, 0.09)]:
+			st.add_vertex(v * Vector3(lado, 1, 1))
+	var m: ArrayMesh = st.commit()
+	var sm := ShaderMaterial.new()
+	sm.shader = Shader.new()
+	sm.shader.code = """shader_type spatial;
+render_mode cull_disabled;
+void vertex() {
+	float a = INSTANCE_CUSTOM.x * sign(UV.x);
+	VERTEX.xy = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * VERTEX.xy;
+}
+void fragment() {
+	ALBEDO = vec3(0.03, 0.03, 0.035);
+	ROUGHNESS = 0.6;
+}"""
+	m.surface_set_material(0, sm)
+	return m
+
+
+func _desenha() -> void:
+	for k in _corvos.size():
+		_lote_corvos.set_instance_transform(k, _corvos[k].global_transform)
+		_lote_corvos.set_instance_custom_data(k, Color(float(_corvos[k].get_meta("asa")), 0, 0))
+	for k in PAPEIS:
+		_lote_papeis.set_instance_transform(k, (_papeis[k].no as Node3D).global_transform)
 
 
 ## Poeira e cinza boiando no ar em volta de quem joga (06/11, "bastante atmosfera"): pontinhos cinza que descem devagar
@@ -132,14 +166,13 @@ func _process(dt: float) -> void:
 	_voa_bandos(p, dt)
 	_corvos_do_chao(p, dt)
 	_papel(p, dt)
+	_desenha()
 	if _poeira:
 		_poeira.global_position = p + Vector3(0, 2.0, 0)
 
 
 func _bate(c: Node3D, rapido: float) -> void:
-	var a: float = sin(_t * rapido + c.get_index()) * 0.9
-	(c.get_node("AsaE") as Node3D).rotation.z = a
-	(c.get_node("AsaD") as Node3D).rotation.z = -a
+	c.set_meta("asa", sin(_t * rapido + c.get_index()) * 0.9)
 
 
 # bando rodando alto; longe demais do jogador, vai para outra fumaça (ou ponto) perto dele
@@ -215,7 +248,7 @@ func _corvos_do_chao(p: Vector3, dt: float) -> void:
 func _papel(p: Vector3, dt: float) -> void:
 	var b: Bairro = principal.bairro
 	for f: Dictionary in _papeis:
-		var no: MeshInstance3D = f.no
+		var no: Node3D = f.no
 		if f.pos == Vector3.INF or f.pos.distance_to(p) > 28.0:
 			var lado := Vector3(-VENTO.z, 0, VENTO.x).normalized()
 			f.pos = p - VENTO.normalized() * _rng.randf_range(12.0, 24.0) + lado * _rng.randf_range(-14.0, 14.0)
