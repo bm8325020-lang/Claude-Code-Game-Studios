@@ -56,6 +56,7 @@ var _poligonos: Array = [] # polígonos (PackedVector2Array) de todas as constru
 
 
 func _ready() -> void:
+	_do_mapa = self
 	_rng.seed = 1993
 	_janela.size = Vector2(1.1, 1.2)
 	position = ORIGEM
@@ -271,6 +272,24 @@ func _terreno(t: Dictionary) -> void:
 		_lago(lg[0], lg[1] + 1.5, AGUA_Y)
 
 
+static var _do_mapa: Bairro
+
+
+## Depois do move_and_slide: quem foi empurrado para baixo do chão (o chão é uma casca sem volume; barraca, caixote ou
+## porta em cima da pessoa a empurra através dele e ela caía para sempre) volta para cima dele. O subsolo fica a mais de 20 m.
+static func segura(c: CharacterBody3D) -> void:
+	if c.is_on_floor() or _do_mapa == null or not is_instance_valid(_do_mapa) or _do_mapa._lado_mapa == 0:
+		return
+	var l: Vector3 = c.global_position - ORIGEM
+	var meio: float = _do_mapa._lado_mapa * 0.5
+	if absf(l.x) > meio or absf(l.z) > meio or l.y < -20.0:
+		return
+	var h: float = _do_mapa.altura(Vector2(l.x, l.z))
+	if l.y < h - 2.0 and not (Estacao.atual and is_instance_valid(Estacao.atual) and Estacao.atual.dentro(c.global_position)):
+		c.global_position.y = ORIGEM.y + h + 0.3
+		c.velocity = Vector3.ZERO
+
+
 ## Altura do chão no ponto (coordenadas do Bairro).
 func altura(p: Vector2) -> float:
 	if _lado_mapa == 0:
@@ -435,7 +454,7 @@ func _rua(r: Dictionary) -> void:
 			continue
 		_ruas.append([a, b, larg, String(r.tipo)])
 		if r.tipo == "trilha":  # 13/11: trilha da mata: terra batida, sem calçada, sem faixa, sem asfalto
-			_faixa(a, b, larg, 0.03, Enfeites.terra_batida())
+			_faixa(a, b, larg * 1.35, 0.03, Enfeites.terra_batida())
 			continue
 		if r.tipo == "viela":  # beco do morro: cimentado, sem calçada
 			_faixa(a, b, larg, 0.05, _mat("concreto", 0.35, Color(0.7, 0.66, 0.6)))
@@ -474,7 +493,7 @@ func _faixa(a: Vector2, b: Vector2, larg: float, y: float, m: Material, emenda: 
 	for k in n:
 		var p0: Vector2 = a2 + u * (total * k / n)
 		var p1: Vector2 = a2 + u * (total * (k + 1) / n)
-		_junta_quad([_no_chao(p0 - l, y), _no_chao(p1 - l, y), _no_chao(p1 + l, y), _no_chao(p0 + l, y)], m, Vector3.UP)
+		_junta_quad([_no_chao(p0 - l, y), _no_chao(p1 - l, y), _no_chao(p1 + l, y), _no_chao(p0 + l, y)], m, Vector3.UP, true)
 
 
 ## Ponto do chão (rua e praça por cima do morro; sobre o rio fica no nível da ponte).
@@ -489,7 +508,7 @@ var _juntas: Dictionary = {}  # "material|pedaço" -> [SurfaceTool, Material]
 
 
 ## Quadrilátero (4 Vector3 em volta) na malha junta do material; `n`: para onde a face olha.
-func _junta_quad(q: Array, m: Material, n: Vector3) -> void:
+func _junta_quad(q: Array, m: Material, n: Vector3, faixa: bool = false) -> void:
 	if Rede.servidor_sem_tela:
 		return
 	var c: Vector3 = (q[0] + q[2]) * 0.5
@@ -502,6 +521,7 @@ func _junta_quad(q: Array, m: Material, n: Vector3) -> void:
 	var ordem: Array = [0, 1, 2, 0, 2, 3] if ((q[1] - q[0]).cross(q[2] - q[0])).dot(n) < 0.0 else [0, 2, 1, 0, 3, 2]
 	for k: int in ordem:
 		st.set_normal(n)
+		st.set_uv(Vector2(0.0 if k < 2 else 1.0, 0.0) if faixa else Vector2(0.5, 0.0))  # x: de um lado ao outro da rua
 		st.add_vertex(q[k])
 
 
@@ -949,6 +969,11 @@ func _poe_ruina(ret: PackedVector2Array, nome: String, arq: String, ang: float, 
 			mi.mesh = load(CABANA % [arq, parte])
 			mi.transform = Transform3D.IDENTITY
 	_pinta(m, [Color(0.82, 0.8, 0.76), Color(0.7, 0.74, 0.72), Color(0.8, 0.7, 0.62), Color(0.72, 0.72, 0.76)][absi(hash(nome)) % 4])
+	if arq.begins_with("galpao"):  # parede e telhado de chapa ondulada enferrujada (era cor lisa)
+		for parte: String in ["ext", "longe"]:
+			var mi := m.get_node(parte) as MeshInstance3D
+			for i in mi.mesh.get_surface_count():
+				mi.set_surface_override_material(i, _mat("chapa", 0.3, Color(1.0, 0.97, 0.92) if parte == "ext" else Color(0.72, 0.62, 0.54)))
 	_alcance(m)
 	if arq.begins_with("sobrado_"):  # laje plana (sem telha de fibrocimento): dá para andar no teto (tábuas e escada)
 		var ext := m.get_node_or_null("ext") as MeshInstance3D
@@ -1030,7 +1055,24 @@ const CORES_US: Dictionary = {
 }
 
 
+## Revestimento de dentro de casa: mais claro que o de fora (27/12: só pega luz ambiente e de dia ficava quase preto).
+const DE_DENTRO: Array[String] = ["papel_", "pintura_", "lambri", "azulejo", "forro", "linoleo", "carpete_", "piso_", "ceramica_", "parede"]
+
+
 func _mat_ruina(n: String, tinta: Color) -> Material:
+	if DE_DENTRO.any(func(p: String) -> bool: return n.begins_with(p)):
+		var chave: String = "dentro_%s_%s" % [n, tinta]
+		if not _mats.has(chave):
+			var m: Material = _mat_nome(n, tinta).duplicate()
+			if m is StandardMaterial3D:
+				var c: Color = m.albedo_color
+				m.albedo_color = Color(c.r * 2.1, c.g * 2.0, c.b * 1.85, c.a)
+			_mats[chave] = m
+		return _mats[chave]
+	return _mat_nome(n, tinta)
+
+
+func _mat_nome(n: String, tinta: Color) -> Material:
 	match n:
 		"parede": return _mat("reboco", 0.3, tinta, true)
 		"tijolo": return _mat("tijolo", 0.4, Color(0.8, 0.74, 0.7), true)
@@ -1683,7 +1725,7 @@ func _arvores_mortas() -> void:
 		a.add_child(cs)
 
 
-# hidrantes (vermelhos, de verdade: corpo, tampa redonda e bocais) na beira das ruas; barris com fogo aceso
+# marcos de trilha (estaca de madeira com faixa pintada; eram hidrantes de cidade) e barris com fogo aceso
 func _hidrantes_e_fogo() -> void:
 	var feitos: int = 0
 	for r: Array in _ruas:
@@ -1697,22 +1739,8 @@ func _hidrantes_e_fogo() -> void:
 		var h := Node3D.new()
 		h.position = Vector3(p.x, 0, p.y)
 		add_child(h)
-		var verm := _cor(Color(0.62, 0.1, 0.07), 0.4)
-		_cilindro(h, Vector3(0, 0.35, 0), 0.14, 0.7, verm)
-		var tampa := MeshInstance3D.new()
-		var esf := SphereMesh.new()
-		esf.radial_segments = 12  # anti-lag: o padrão do Godot é 64
-		esf.rings = 6
-		esf.radius = 0.16
-		esf.height = 0.2
-		tampa.mesh = esf
-		tampa.material_override = verm
-		tampa.position.y = 0.72
-		h.add_child(tampa)
-		_cilindro(h, Vector3(0, 0.07, 0), 0.2, 0.14, verm)
-		for s in [-1, 1]:
-			var boca := _cilindro(h, Vector3(s * 0.17, 0.48, 0), 0.06, 0.14, verm)
-			boca.rotation.z = PI * 0.5
+		_cilindro(h, Vector3(0, 0.5, 0), 0.07, 1.1, _mat("madeira", 0.6, Color(0.62, 0.52, 0.42)))
+		_cilindro(h, Vector3(0, 0.9, 0), 0.075, 0.12, _cor(Color(0.55, 0.12, 0.07), 0.8))
 		if feitos % 3 == 0:  # barril com fogo
 			var q: Vector2 = p + d * 3.0
 			_cilindro(self, Vector3(q.x, 0.45, q.y), 0.3, 0.9, _cor(Color(0.25, 0.18, 0.12), 0.5))

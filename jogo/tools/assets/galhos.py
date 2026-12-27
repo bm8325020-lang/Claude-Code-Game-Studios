@@ -2,7 +2,7 @@
 """Pinta a folha de galhos das coníferas (27/12, dono: "essas árvores estão paias"): cola os raminhos fotografados do
 Poly Haven (fir_tree_01, CC0) ao longo de um galho inteiro, os de baixo escuros e os de cima claros. Dois galhos lado a
 lado, pé embaixo e ponta em cima.
-  python3 tools/assets/galhos.py PASTA_POLYHAVEN   # com fir_tree_01_twig_diff.jpg, _twig_alpha.png e *_bark_*.jpg
+  python3 tools/assets/galhos.py PASTA_POLYHAVEN   # com fir_tree_01_twig_*, *_bark_*, fern_02_* e shrub_04_*
 Saída: assets/mundo/vegetation/coniferas/galhos.png + casca_{pinho,sequoia}[_n].jpg"""
 import math, random, sys
 import numpy as np
@@ -77,21 +77,61 @@ def galho(seed):
 o = Image.new("RGBA", (L * 2, A))
 for n in range(2):
     o.paste(galho(11 + n * 7), (n * L, 0))
-# cor por baixo do transparente: espalha a cor das agulhas (premultiplicado) para a borda não ficar preta de longe
-v = np.asarray(o).astype(np.float32)
-a = v[..., 3:] / 255
-def borra(m, raio):
-    k = np.exp(-0.5 * (np.arange(-2 * raio, 2 * raio + 1) / raio) ** 2); k /= k.sum()
-    for eixo in (0, 1):
-        m = np.apply_along_axis(lambda l: np.convolve(l, k, "same"), eixo, m)
-    return m
-cor = np.full(v[..., :3].shape, (60, 72, 40), np.float32)
-for raio in (64, 24, 8, 3):
-    pa = borra(a, raio)
-    m = np.clip(pa * 12, 0, 1)
-    cor = cor * (1 - m) + borra(v[..., :3] * a, raio) / np.maximum(pa, 1e-4) * m
-cor = cor * (1 - a) + v[..., :3] * a
-Image.fromarray(np.concatenate([cor, v[..., 3:]], -1).clip(0, 255).astype(np.uint8), "RGBA").save(para / "galhos.png")
+
+
+def salva(o, arq):  # cor por baixo do transparente: espalha a da folha (premultiplicado) para a borda não ficar preta de longe
+    v = np.asarray(o).astype(np.float32)
+    a = v[..., 3:] / 255
+    def borra(m, raio):
+        k = np.exp(-0.5 * (np.arange(-2 * raio, 2 * raio + 1) / raio) ** 2); k /= k.sum()
+        for eixo in (0, 1):
+            m = np.apply_along_axis(lambda l: np.convolve(l, k, "same"), eixo, m)
+        return m
+    cor = np.full(v[..., :3].shape, (60, 72, 40), np.float32)
+    for raio in (64, 24, 8, 3):
+        pa = borra(a, raio)
+        m = np.clip(pa * 12, 0, 1)
+        cor = cor * (1 - m) + borra(v[..., :3] * a, raio) / np.maximum(pa, 1e-4) * m
+    cor = cor * (1 - a) + v[..., :3] * a
+    Image.fromarray(np.concatenate([cor, v[..., 3:]], -1).clip(0, 255).astype(np.uint8), "RGBA").save(para / arq)
+
+
+salva(o, "galhos.png")
+
+# plantas.png: 2 folhas de samambaia (fern_02) e 1 ramo de moita com folhas soltas (shrub_04), pé embaixo
+fd = Image.open(de / "fern_02_Diffuse.jpg").convert("RGB")
+fa = Image.open(de / "fern_02_Alpha.png").convert("L").resize(fd.size)
+f = fd.copy(); f.putalpha(fa)
+e = fd.width / 500
+o = Image.new("RGBA", (1024, 512))
+for n, c in enumerate([(155, 10, 232, 384), (355, 52, 420, 448)]):
+    q = f.crop(tuple(int(x * e) for x in c)).resize((196, 506), Image.LANCZOS)
+    o.paste(q, (n * 256 + 30, 4))
+fd = Image.open(de / "shrub_04_Diffuse.jpg").convert("RGB")
+fa = Image.open(de / "shrub_04_Alpha.png").convert("L").resize(fd.size)
+f = fd.copy(); f.putalpha(fa)
+folhas = [(65, 48, 114, 162), (118, 322, 165, 460), (187, 348, 241, 464), (274, 340, 320, 442), (302, 190, 348, 294), (26, 358, 74, 472)]
+ramos = []
+for c in folhas:
+    q = f.crop(tuple(int(x * e) for x in c)); ramos.append((q, (q.width / 2, q.height)))
+rng = random.Random(4)
+t = Image.new("RGBA", (2224, 2224))
+d = ImageDraw.Draw(t)
+for luz in (0.45, 0.8, 1.1):
+    for k in range(5):
+        a0 = math.radians(rng.uniform(-42, 42)); comp = rng.uniform(560, 900)
+        px, py = 1112, 1600
+        for j in range(9):
+            a0 += rng.uniform(-0.12, 0.12)
+            x, y = px + math.sin(a0) * comp / 9, py - math.cos(a0) * comp / 9
+            d.line([(px, py), (x, y)], fill=(70, 52, 38, 255), width=max(4, 13 - j))
+            if j > 1:
+                for s_ in (-1, 1):
+                    cola(t, rng.choice([0, 1, 1, 2, 2, 3, 4, 5]), x, y, -math.degrees(a0) - s_ * rng.uniform(25, 75), rng.uniform(0.62, 0.95), luz * rng.uniform(0.75, 1.1), rng)
+            px, py = x, y
+o.paste(t.crop((600, 600, 1624, 1624)).resize((512, 512), Image.LANCZOS), (512, 0))
+salva(o, "plantas.png")
+
 # casca: a foto esticada na vertical vira o sulco comprido da sequoia; contraste maior para aparecer na sombra
 for nome, orig, estica in (("pinho", "fir_tree_01", 2), ("sequoia", "pine_tree_01", 5)):
     for suf, arq in (("", "bark_diff"), ("_n", "bark_nor_gl")):

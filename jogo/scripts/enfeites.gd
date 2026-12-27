@@ -40,7 +40,8 @@ func monta(b: Bairro, ruas: Array, poligonos: Array) -> void:
 			var p: Vector2 = a.lerp(c, _rng.randf())
 			var s: float = 1.0 if _rng.randf() < 0.5 else -1.0
 			var fora: float = meia + _rng.randf_range(0.2, 3.2)
-			_solta(["papel", "papel", "lata", "garrafa", "saco"][_rng.randi() % 5], p + lado * s * fora)
+			if _rng.randf() < 0.15:  # trilha de mata, não rua de cidade
+				_solta(["papel", "lata", "garrafa", "tabua"][_rng.randi() % 4], p + lado * s * fora)
 			if _rng.randf() < 0.6:
 				_poe_mato(p + lado * s * (meia + _rng.randf_range(0.1, 0.5)))
 			if _rng.randf() < 0.08:
@@ -54,7 +55,7 @@ func monta(b: Bairro, ruas: Array, poligonos: Array) -> void:
 			for k in int(a.distance_to(e) * 1.3 * dens):
 				_poe_mato(a.lerp(e, _rng.randf()) + fora * _rng.randf_range(0.15, 0.6))
 			for k in int(a.distance_to(e) * 0.15 * dens):
-				_solta(["papel", "saco", "lata", "tabua"][_rng.randi() % 4], a.lerp(e, _rng.randf()) + fora * _rng.randf_range(0.5, 2.5))
+				_solta(["papel", "tabua", "lata", "tabua"][_rng.randi() % 4], a.lerp(e, _rng.randf()) + fora * _rng.randf_range(0.5, 2.5))
 		for k in int(4 * dens):  # lixo dentro
 			_solta(["papel", "papel", "lata", "garrafa"][_rng.randi() % 4], c + Vector2(_rng.randf_range(-3, 3), _rng.randf_range(-3, 3)))
 	for k in int(260 * dens):  # mato e terra solta pelo campo
@@ -362,10 +363,8 @@ func _fio(a: Vector3, b: Vector3, m: Material, caido: bool) -> void:
 		_b.add_child(mi)
 
 
+## Pilha de toras cortadas na beira da trilha (27/12: era caçamba de lixo de cidade, uma caixa verde no meio da mata).
 func _cacambas(ruas: Array) -> void:
-	var verde := StandardMaterial3D.new()
-	verde.albedo_color = Color(0.16, 0.24, 0.17)
-	verde.roughness = 0.6
 	var n: int = 0
 	for r: Array in ruas:
 		if n >= 30 or _rng.randf() < 0.75:
@@ -381,28 +380,25 @@ func _cacambas(ruas: Array) -> void:
 		corpo.position = Vector3(p.x, 0.7, p.y)
 		corpo.rotation.y = atan2(d.x, d.y) + _rng.randf_range(-0.3, 0.3)
 		_b.add_child(corpo)
-		if Rede.servidor_sem_tela:
-			var cs := CollisionShape3D.new()
-			var bs := BoxShape3D.new()
-			bs.size = Vector3(1.8, 1.4, 1.2)
-			cs.shape = bs
-			corpo.add_child(cs)
-			continue
-		_b._caixa(corpo, Vector3(1.8, 1.4, 1.2), verde)  # caçamba
-		var tampa := _b._peca(corpo, Vector3(0, 0.75, -0.2), Vector3(1.8, 0.05, 1.0), verde)
-		tampa.rotation.x = -_rng.randf_range(0.2, 1.2)  # tampa meio aberta
-		for k in 3:  # sacos transbordando
-			_solta("saco", p + Vector2(_rng.randf_range(-1.2, 1.2), _rng.randf_range(-1.2, 1.2)))
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.8, 1.4, 1.2)
+		cs.shape = bs
+		corpo.add_child(cs)
+		if not Rede.servidor_sem_tela:
+			var mi := MeshInstance3D.new()
+			mi.mesh = load("res://assets/ruinas/cabana/pilha.res")
+			mi.visibility_range_end = Config.qualidade().longe * 0.7
+			corpo.add_child(mi)
 
 
-## Chão do mapa: grama seca, terra e cascalho misturados por manchas grandes (sem o marrom liso até o horizonte).
+## Chão da mata: tapete de agulha seca e musgo com graveto (fotos do Poly Haven, CC0) misturados por manchas grandes.
 static func chao() -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = Shader.new()
 	m.shader.code = CHAO
-	m.set_shader_parameter("grama", load("res://assets/texturas/grama_cor.jpg"))
-	m.set_shader_parameter("terra", load("res://assets/texturas/terra_cor.jpg"))
-	m.set_shader_parameter("cascalho", load("res://assets/texturas/asfalto_cor.jpg"))
+	m.set_shader_parameter("musgo", load("res://assets/texturas/chao_musgo_cor.jpg"))
+	m.set_shader_parameter("agulha", load("res://assets/texturas/chao_agulha_cor.jpg"))
 	var ruido := NoiseTexture2D.new()
 	ruido.seamless = true
 	ruido.width = 256
@@ -428,7 +424,9 @@ uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
 varying vec3 w;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
+	float beira = min(UV.x, 1.0 - UV.x) * 2.0;  // 0 na borda da trilha: some em dente de terra, não em linha reta
 	float t = dot(texture(terra, w.xz * 0.24).rgb, vec3(0.333));
+	if (beira < 0.05 + 0.5 * texture(sujo, w.xz * 0.021).r * texture(terra, w.xz * 0.11).g * 1.6) discard;
 	float m = texture(terra, w.xz * 0.031 + 0.4).g;
 	float s = texture(sujo, w.xz * 0.09).r;
 	vec3 c = mix(vec3(0.2, 0.15, 0.105), vec3(0.33, 0.255, 0.18), smoothstep(0.3, 0.6, m)) * (0.45 + t * 1.3);
@@ -441,26 +439,20 @@ void fragment() {
 
 
 const CHAO := """shader_type spatial;
-uniform sampler2D grama : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D terra : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D cascalho : source_color, filter_linear_mipmap, repeat_enable;
+render_mode specular_disabled;
+uniform sampler2D musgo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D agulha : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D ruido : filter_linear, repeat_enable;
 varying vec3 w;
 void vertex() { w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
-	vec2 uv = w.xz * 0.2;
-	float n = texture(ruido, w.xz * 0.004).r;
-	float n2 = texture(ruido, w.xz * 0.021 + 0.37).r;
-	// chão de mata (27/12): verde escuro e folha seca no sombreado, terra nas clareiras; a textura dá o grão (era cor
-	// lisa verde-limão, que parecia gramado de parque)
-	float gr = dot(texture(grama, w.xz * 0.33).rgb, vec3(0.333));
-	float tr = dot(texture(terra, w.xz * 0.21).rgb, vec3(0.333));
-	float seca = smoothstep(0.42, 0.62, texture(ruido, w.xz * 0.05 + 0.13).r + (tr - 0.35) * 0.5);
-	vec3 g = mix(vec3(0.115, 0.2, 0.075), vec3(0.165, 0.26, 0.095), texture(ruido, w.xz * 0.012).r);
-	g = mix(g, vec3(0.2, 0.15, 0.09), seca * 0.65) * (0.62 + gr * 1.1);
-	vec3 t = vec3(0.34, 0.27, 0.19) * (0.6 + tr * 1.0);
-	vec3 cor = mix(g, t, smoothstep(0.54, 0.64, n + (tr - 0.35) * 0.12) * 0.85);
-	cor = mix(cor, vec3(0.36, 0.35, 0.32) * (0.6 + tr), smoothstep(0.7, 0.78, n2) * 0.5);
-	ALBEDO = cor;
-	ROUGHNESS = 0.95;
+	float n = texture(ruido, w.xz * 0.012).r * 0.65 + texture(ruido, w.xz * 0.061 + 0.37).r * 0.35;
+	float luz = 0.72 + 0.55 * texture(ruido, w.xz * 0.0047 + 0.61).r;  // mancha grande: quebra a repetição da foto
+	vec3 a = texture(agulha, w.xz * 0.31).rgb;
+	vec3 g = texture(musgo, w.xz * 0.27).rgb;
+	float k = smoothstep(0.42, 0.6, n + (g.g - g.r) * 0.6);  // o musgo entra pelo desenho dele, sem borda lisa
+	a = pow(a, vec3(1.25)) * vec3(0.72, 0.68, 0.62);
+	g = pow(g, vec3(1.35)) * vec3(0.6, 0.66, 0.5);
+	ALBEDO = mix(a, g, k) * luz * 0.8;
+	ROUGHNESS = 1.0;
 }"""

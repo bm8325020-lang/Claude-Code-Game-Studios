@@ -135,45 +135,50 @@ static func tronco(especie: String) -> Shape3D:
 	return _cache[especie][1]
 
 
-## Moita feita em código (27/12: as prontas eram um ovo verde liso): folhas soltas em volta de um miolo, escuras por
-## dentro e claras na ponta, com frutinhas ou não. Um terço dos triângulos da antiga.
-const MOITAS: Dictionary = {"moita_e": 0, "frutinha_q": 14}
+## Moita e samambaia (27/12): ramos e folhas fotografados (coniferas/plantas.png, tools/assets/galhos.py) em tiras curvas
+## em volta do pé. [ramo de moita?, tiras, comprimento, largura, tons]
+const MOITAS: Dictionary = {"moita_e": [true, 15, 1.05, 0.95, 3], "frutinha_q": [true, 12, 0.85, 0.8, 8],
+	"planta_q1": [false, 11, 0.95, 0.24, 5], "planta_q2": [false, 9, 0.7, 0.2, 6]}
 
-static func _moita(frutas: int) -> ArrayMesh:
+
+static func _moita(d: Array) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 77 + frutas
+	rng.seed = 77 + int(d[4])
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 150:
-		var y: float = 1.0 - 1.15 * (k + 0.5) / 150.0  # espalha por igual (espiral), da copa até quase o chão
-		var a: float = k * 2.39996
-		var d := Vector3(cos(a) * sqrt(maxf(1.0 - y * y, 0.0)), y, sin(a) * sqrt(maxf(1.0 - y * y, 0.0))).normalized()
-		var raio: float = rng.randf_range(0.38, 0.62) * (1.0 + 0.22 * sin(a * 3.0 + y * 4.0))
-		var pe: Vector3 = d * raio * Vector3(1.0, 0.85, 1.0) + Vector3(0, 0.24, 0)
-		var u: Vector3 = (d + Vector3(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.1, 0.7), rng.randf_range(-0.5, 0.5))).normalized()
-		var lado: Vector3 = u.cross(Vector3(rng.randf_range(-1, 1), 0.4, rng.randf_range(-1, 1))).normalized()
-		var comp: float = rng.randf_range(0.2, 0.36)
-		var claro: float = clampf(raio * 1.1 + d.y * 0.35, 0.25, 1.0) * rng.randf_range(0.8, 1.15)
-		var verde: Color = Color(0.16, 0.25, 0.09).lerp(Color(0.32, 0.36, 0.13), rng.randf() * 0.7) * claro
-		var v: Array[Vector3] = [pe, pe + u * comp * 0.45 + lado * comp * 0.24, pe + u * comp, pe + u * comp * 0.45 - lado * comp * 0.24]
-		for i: int in [0, 1, 2, 0, 2, 3]:
-			st.set_color(verde * (0.35 if i == 0 else (1.5 if i == 2 else 1.0)))
-			st.set_normal((d + Vector3.UP * 0.35).normalized())
-			st.add_vertex(v[i])
-	for k in frutas:
-		var a: float = k * 2.39996 + 0.6
-		var y: float = rng.randf_range(0.0, 0.85)
-		var c := Vector3(cos(a) * sqrt(1.0 - y * y), y * 0.85, sin(a) * sqrt(1.0 - y * y)) * 0.72 + Vector3(0, 0.24, 0)
-		for f in 8:
-			var sx := Vector3(1 if f & 1 else -1, 1 if f & 2 else -1, 1 if f & 4 else -1)
-			st.set_color(Color(0.55, 0.05, 0.05))
-			st.set_normal(sx.normalized())
-			for e: Vector3 in [Vector3(sx.x, 0, 0), Vector3(0, sx.y, 0), Vector3(0, 0, sx.z)]:
-				st.add_vertex(c + e * 0.05)
+	for k: int in d[1]:
+		var a: float = k * 2.39996 + rng.randf_range(-0.3, 0.3)
+		var fora := Vector3(cos(a), 0, sin(a))
+		var lado: Vector3 = fora.cross(Vector3.UP).rotated(fora, rng.randf_range(-0.7, 0.7) if d[0] else 0.0)
+		var comp: float = float(d[2]) * rng.randf_range(0.7, 1.1)
+		var larg: float = float(d[3]) * rng.randf_range(0.8, 1.15)
+		var pe: float = rng.randf_range(0.45, 1.25) if d[0] else rng.randf_range(0.7, 1.15)  # ângulo com o chão
+		var cai: float = 0.5 if d[0] else 1.35
+		var tom: Color = Color(1, 1, 1).lerp(Color(1.0, 0.86, 0.62), rng.randf() * 0.5) * rng.randf_range(0.65, 0.95)
+		var u: Array = [0.5, 1.0] if d[0] else ([0.0, 0.25] if k % 2 else [0.25, 0.5])
+		var c: Vector3 = fora * 0.05 - Vector3.UP * 0.04
+		var antes: Array = []
+		for s in 4:
+			var g: float = s / 3.0
+			var n: Vector3 = (fora * 0.6 + Vector3.UP).normalized()
+			var l: float = larg * 0.5
+			var agora: Array = [c - lado * l, c + lado * l, 1.0 - g, tom * lerpf(0.35, 1.0, g), n]
+			if s > 0:
+				for q: Array in [[antes, 0], [agora, 0], [agora, 1], [antes, 0], [agora, 1], [antes, 1]]:
+					st.set_color(q[0][3])
+					st.set_normal(q[0][4])
+					st.set_uv(Vector2(u[q[1]], q[0][2]))
+					st.add_vertex(q[0][q[1]])
+			antes = agora
+			var ang: float = pe - cai * g
+			c += (fora * cos(ang) + Vector3.UP * sin(ang)) * comp / 3.0
 	st.index()
 	var m: ArrayMesh = st.commit()
 	var sm := ShaderMaterial.new()
 	sm.shader = _shader()
+	sm.set_shader_parameter("tex", load(PASTA + "coniferas/plantas.png"))
+	sm.set_shader_parameter("tem_tex", true)
+	sm.set_shader_parameter("corte", 0.4)
 	sm.set_shader_parameter("balanco", 0.8)
 	sm.set_shader_parameter("altura", 1.3)
 	m.surface_set_material(0, sm)

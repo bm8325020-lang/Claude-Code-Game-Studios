@@ -248,6 +248,7 @@ func _physics_process(dt: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, 10.0 * dt)
 	var antes: Vector3 = global_position
 	move_and_slide()
+	Bairro.segura(self)
 	var anda: float = Vector2(velocity.x, velocity.z).length()
 	if anda > 0.5 and antes.distance_to(global_position) < anda * dt * 0.3:
 		_desvio = randf_range(0.8, 1.4) * (1.0 if randf() < 0.5 else -1.0)  # bateu num tronco: contorna

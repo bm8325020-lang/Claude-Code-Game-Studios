@@ -604,6 +604,7 @@ func _physics_process(dt: float) -> void:
 	if is_on_floor() and _subindo < 0.0:
 		_degrau(dt)
 	move_and_slide()
+	Bairro.segura(self)
 	if estava_no_ar and is_on_floor() and _no_ar_desde > 0.35:
 		_pousando = 0.22
 		if vel_antes < -QUEDA_VEL and not no_carro:  # 07/11: queda alta (~6 m+) machuca e faz mancar

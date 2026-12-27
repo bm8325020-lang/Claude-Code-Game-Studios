@@ -27,7 +27,26 @@ func _init() -> void:
 	for nome: String in CASAS:
 		rng.seed = hash(nome)
 		_casa(nome)
+	_pilha()
 	quit()
+
+
+# pilha de toras cortadas na beira da trilha (no lugar da caçamba de lixo; mesma caixa de colisão, 1,8 x 1,4 x 1,2 m)
+func _pilha() -> void:
+	rng.seed = 5
+	var s := SurfaceTool.new()
+	for fila in 4:
+		for k in 4 - fila:
+			var c := CylinderMesh.new()
+			c.radial_segments = 8
+			c.rings = 1
+			c.height = rng.randf_range(1.75, 2.05)
+			c.top_radius = rng.randf_range(0.155, 0.185)
+			c.bottom_radius = c.top_radius + 0.012
+			var b := Basis(Vector3.BACK, PI * 0.5) * Basis(Vector3.UP, rng.randf() * TAU)
+			s.append_from(c, 0, Transform3D(b, Vector3(rng.randf_range(-0.08, 0.08), -0.53 + fila * 0.295, (k - (3 - fila) * 0.5) * 0.345)))
+	s.set_material(load(PASTA + "madeira.tres"))
+	ResourceSaver.save(s.commit(), PASTA + "pilha.res", ResourceSaver.FLAG_COMPRESS)
 
 
 func _material(nome: String, tex: String, cor: Color) -> void:

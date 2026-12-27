@@ -70,3 +70,5 @@ Cada modelo: arquivo | nome original | autor | licença | origem | tamanho | fac
 | brutos/bichos/wolf_animated.glb | wolf animated | Paleo Modelist | CC Attribution | https://sketchfab.com/3d-models/wolf-animated-79bd16a8c36a45c78ccd13b84b7ca99c | 2.2 MB | 3884 | sim | obrigatória |
 
 13/11 modelos prontos (Sketchfab CC BY): sequoias "Stylised Redwood Trees Pack" e "Small Stylised Bush" (parelaxel), "Stylized Pine" (div.andromeda), lobo "Stylized Wolf" (ESOOOO), alce "Elk Animated Stylized" e urso "Realistic Animated Bear" (WildMesh_3D). Árvores: tools/assets/natureza2.py; bichos em assets/bichos.
+
+27/12 (Poly Haven, CC0): coníferas, samambaia e moita (`vegetation/coniferas`: fir_tree_01, pine_tree_01, fern_02, shrub_04, compostas por tools/assets/galhos.py), chão da mata (forrest_ground_01/03), chapa enferrujada (corrugated_iron_02 + rusty_corrugated_iron), juta dos sacos de areia (hessian_230). As sequoias e a moita estilizadas saíram do jogo.

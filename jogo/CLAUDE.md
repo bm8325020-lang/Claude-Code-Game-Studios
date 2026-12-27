@@ -30,6 +30,23 @@ Espera de rede em teste = tempo real (`OS.delay_msec(16)`); `process_frame` cheg
 Ao mudar o que vai pela rede (RPC/sincronia): subir `Rede.VERSAO`.
 
 ## Arquivos (scripts/)
+- CONSERTO GERAL (27/12, dono: "conserte meu jogo parte por parte", "efeito de massinha", "a casa parece um quadrado",
+  "essas árvores estão paias"). Vale por cima do que está escrito abaixo sobre visual:
+  - `Estilo.LIGADO = false`: o filtro de cor lisa era a massinha; tudo usa a textura de verdade. Gente: `gente.gd`
+    (Gente.veste); infectados: shader INFECTADO no zumbi.gd; braços e armas: maos.gd (`MAO` luva do rig do fuzil,
+    `CORTES` = golpes por quadro-chave [t, mão, lâmina]).
+  - Casas = CABANAS de toras: `tools/assets/cabana.gd` lê ext/longe de casa_us_3/6/10 e grava `assets/ruinas/cabana/*.res`
+    (toras, telhado alto de tabuinha, frontão, lucarnas, chaminé, lenha); `Bairro._poe_ruina` troca as malhas. Colisão,
+    porta e interior são os antigos (não precisa assar navegação). `pilha.res` = toras na trilha (era caçamba).
+  - Árvores: `tools/assets/galhos.py PASTA` (cola raminhos do Poly Haven num galho; precisa baixar as fotos) ->
+    `tools/assets/coniferas.gd` (3 níveis: perto/longe/fundo; ~900/220/100 triângulos). Moita e samambaia:
+    `Vegetacao.MOITAS` (código + plantas.png). Chão: Enfeites.CHAO (musgo + agulha). Trilha some em dente na borda.
+  - `mata.gd` (Mata) desenha a floresta em volta da câmera; `Bairro.segura(corpo)` devolve ao chão quem atravessa ele
+    (test_chao). Navegação pronta também vale no APK (`main._empacotado`; antes o celular assava o mapa inteiro).
+  - APK: `python3 tools/exporta.py CODIGO VERSAO` gera export_presets.cfg (fora do git); depois exporta e assina.
+  - Fotos: `tools/foto_vistas.gd -- saida.png "x,z,giro,olhar;..." [qualidade] [tempo]` (100 = dia, 600 = noite),
+    foto_armas.gd, foto_golpes.gd. Peso: `tools/peso.gd -- 1 <trilha|mata|estacao_fora|corredor> so_total` (~150-180 chamadas).
+    Suíte: `GODOT=$G SAIDA=pasta LIMITE=120 JUNTOS=3 bash tools/testa.sh`; rede: `tools/testa_rede.sh`.
 - ESTAÇÃO HALVERSON (14/11, virada do jogo; plano completo em `ESTACAO.md`, etapa 1 feita): a vila virou a
   `estacao.gd` (Estacao.atual; Bairro `_estacao` lê "estacao" do cidade.json; senoia.py ESTACAO na clareira de OFF;
   paredes/chão numa malha por cor, colisão em caixas -> malha de navegação; teto sem colisão; meta "sem_grama" p/ Grama;

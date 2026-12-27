@@ -1060,6 +1060,7 @@ func _move_lod() -> void:
 	_fis_quadro += 1
 	if _dist_jog < FISICA_LONGE or not is_on_floor():
 		move_and_slide()
+		Bairro.segura(self)
 		return
 	if (_fis_quadro + get_instance_id()) % 2 == 0:
 		return  # este quadro fica para o próximo
