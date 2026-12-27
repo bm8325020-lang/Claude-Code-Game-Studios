@@ -25,7 +25,7 @@ func _init() -> void:
 	var mansoes: Array = b.find_children("Mansao_*", "Node3D", false, false)
 	var portas: Array = b.find_children("Porta_*", "Porta", true, false)
 	var baus: Array = b.find_children("Bau_*", "Bau", true, false)
-	ok(casas.size() >= 18 and mansoes.size() == 3 and portas.size() >= 10 and baus.size() >= 8, "cidade: %d casas, %d mansões, %d portas, %d baús" % [casas.size(), mansoes.size(), portas.size(), baus.size()])
+	ok(casas.size() >= 9 and mansoes.size() == 3 and portas.size() >= 7 and baus.size() >= 5, "cidade: %d casas, %d mansões, %d portas, %d baús" % [casas.size(), mansoes.size(), portas.size(), baus.size()])
 	ok(mansoes.all(func(m: Node) -> bool: return b.dominavel(String(m.name)) and b.bau_da(String(m.name)) != null) and not b.dominavel("Casa_0") and b.bau_da("Casa_0") == null, "só as mansões são domináveis (com baú da facção)")
 	var j: Jogador = main.jogador
 	ok(b.pontos_nascer.any(func(p: Vector3) -> bool: return p.distance_to(j.global_position) < 1.5) and j.is_on_floor(), "nasce no bairro, em pé na frente de uma porta")

@@ -240,7 +240,13 @@ func _cerca_refugio(f: Vector2, fora: Vector2, lado: Vector2, nome: String) -> v
 	_fileira("sacos_areia", f + lado * l + fora * fundo, f + lado * 1.4 + fora * fundo, 2)
 	_fileira("barreira", f - lado * l + fora * fundo, f - lado * 1.4 + fora * fundo)
 	if hash(nome) % 2 == 0:
-		_prop("tenda", f + lado * 3.8 + fora * 3.0, atan2(fora.x, fora.y))
+		# 27/12: a barraca tem 9 x 8,4 m e ficava em cima da porta (ninguém entrava na casa, nem o zumbi). Vai ao lado da
+		# casa, onde não tiver árvore; sem lugar, fica sem
+		for q: Vector2 in [Vector2(12.0, 1.0), Vector2(-12.0, 1.0), Vector2(12.0, -5.0), Vector2(-12.0, -5.0)]:
+			var onde: Vector2 = f + lado * q.x + fora * q.y
+			if not Planta.tem_tronco(onde, 5.5):
+				_prop("tenda", onde, atan2(fora.x, fora.y))
+				break
 	_prop("holofote", f - lado * 4.5 + fora * 4.6, atan2(fora.x, fora.y), false)
 	var placa := Label3D.new()
 	placa.text = "VIVOS AQUI\nBATA 3 VEZES"

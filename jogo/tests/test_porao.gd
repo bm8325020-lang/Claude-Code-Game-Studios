@@ -29,7 +29,7 @@ func _init() -> void:
 	main.ciclo.set_process(false)
 	var b: Bairro = main.bairro
 	var poroes: Array = b.find_children("Porao_*", "Porao", false, false)
-	ok(b.poroes >= 10 and poroes.size() == b.poroes, "cidade tem porões (%d)" % b.poroes)
+	ok(b.poroes >= 1 and poroes.size() == b.poroes, "cidade tem porões (%d)" % b.poroes)
 	var p: Porao = poroes[0]
 	ok(p.find_children("Bau_porao", "Bau", true, false).size() == 1, "porão tem baú de loot raro")
 	var do_porao: int = 0

@@ -1,4 +1,4 @@
-# Porão (07/11, plano D2 do dono: "pegada de terror"): em ~1 de cada CADA casas com cozinha, um alçapão aberto no chão da
+# Porão (07/11, plano D2 do dono: "pegada de terror"): em até MAX casas com cozinha, um alçapão aberto no chão da
 # cozinha leva a um porão escuro (só a lanterna e uma lâmpada fria falhando), com baú de loot raro e 1-2 zumbis que
 # ficam mortos. O porão é uma sala de verdade FUNDO m abaixo da casa (sem buraco no terreno nem malha de navegação
 # nova: os zumbis vão reto numa sala pequena); pisar no alçapão desce, pisar no pé da escada sobe.
@@ -6,7 +6,7 @@
 class_name Porao
 extends Node3D
 
-const CADA: int = 8          # 1 casa com cozinha em cada CADA ganha porão (pelo nome: igual em todo aparelho)
+const MAX: int = 3           # quantas casas com cozinha ganham porão (sorteio pelo nome: igual em todo aparelho)
 const FUNDO: float = 40.0    # m abaixo do chão da casa
 const LARG: float = 7.0      # sala (x)
 const COMP: float = 6.0      # sala (z)
@@ -23,11 +23,10 @@ static var _mat: StandardMaterial3D
 
 ## Casas que ganham porão: a primeira gaveta de cozinha de cada casa sorteada pelo nome.
 static func escolhe(cozinhas: Dictionary) -> Array:
-	var r: Array = []
-	for casa: Node3D in cozinhas:
-		if absi(hash(String(casa.name) + "porao")) % CADA == 0 and not casa.has_meta("refugio"):
-			r.append([casa, cozinhas[casa]])
-	return r
+	# 27/12: era 1 em cada 8 casas (cidade); na floresta, com poucas casas, não sobrava nenhum
+	var casas: Array = cozinhas.keys().filter(func(c: Node3D) -> bool: return not c.has_meta("refugio"))
+	casas.sort_custom(func(a: Node3D, b: Node3D) -> bool: return hash(String(a.name) + "porao") < hash(String(b.name) + "porao"))
+	return casas.slice(0, MAX).map(func(c: Node3D) -> Array: return [c, cozinhas[c]])
 
 
 ## `b` é o Bairro; `ponto` a gaveta da cozinha; `meio` o meio da casa (o alçapão fica entre os dois).

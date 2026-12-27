@@ -339,6 +339,19 @@ static func na_mata(pos: Vector3) -> bool:
 	return false
 
 
+## Tem tronco a menos de `raio` m deste ponto do mapa (coordenadas do Bairro)?
+static func tem_tronco(p: Vector2, raio: float) -> bool:
+	var g := Vector2(p.x + Bairro.ORIGEM.x, p.y + Bairro.ORIGEM.z)
+	var n: int = ceili(raio / TRONCO_CEL)
+	var c := Vector2i(floori(g.x / TRONCO_CEL), floori(g.y / TRONCO_CEL))
+	for x in range(c.x - n, c.x + n + 1):
+		for z in range(c.y - n, c.y + n + 1):
+			for t: Vector3 in troncos.get(Vector2i(x, z), PackedVector3Array()):
+				if g.distance_to(Vector2(t.x, t.y)) < raio + t.z:
+					return true
+	return false
+
+
 ## Direção (unitária, no chão) de quem está em `pos`, tem `raio` e quer ir para `dir`, contornando os troncos perto.
 ## `lado` desempata quem vem bem no meio (+1/-1; cada um com o seu, para o bando se dividir em volta da árvore).
 static func contorna(pos: Vector3, dir: Vector3, raio: float, lado: float = 1.0) -> Vector3:

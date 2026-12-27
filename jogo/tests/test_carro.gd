@@ -34,7 +34,7 @@ func _init() -> void:
 	for z in main.zumbis.get_children():
 		z.free()
 	var carros: Array[Node] = get_nodes_in_group("carros")
-	ok(carros.size() >= 5, "a cidade tem carros para dirigir (%d)" % carros.size())
+	ok(carros.size() >= 1, "o mapa tem carros para dirigir (%d)" % carros.size())
 	var c: Carro = carros[0]
 	# pátio aberto: carro olhando para +X, parede 25 m à frente
 	c.global_position = Vector3(60, 0, 80)

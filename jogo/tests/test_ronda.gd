@@ -38,8 +38,10 @@ func _init() -> void:
 	main.zumbis.add_child(z)
 	await frames(2)
 	z.come = false  # comendo um corpo não ronda (o sorteio do nome às vezes dá)
-	await frames(60 * 25)
-	var andou: float = Vector2(z.global_position.x - 30, z.global_position.z + 12).length()
+	var andou: float = 0.0  # o mais longe que foi: no fim da ronda ele pode estar de volta
+	for i in 60 * 25:
+		await physics_frame
+		andou = maxf(andou, Vector2(z.global_position.x - 30, z.global_position.z + 12).length())
 	ok(andou > 1.0 and andou < Zumbi.RONDA_RAIO + 3.0, "ronda em volta de casa (%.1f m)" % andou)
 	ok(z.alvo == null, "rondando não acha o jogador longe")
 	j.global_position = z.global_position + z.modelo.global_basis.z * -10.0 + Vector3(0, 0.1, 0)  # atrás dele

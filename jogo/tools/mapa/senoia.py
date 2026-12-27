@@ -1226,6 +1226,21 @@ out = {"origem": "Floresta com a cidadezinha de South LA (OpenStreetMap, ODbL; t
        "estacao": ESTACAO if ESTACAO["p"] else None,
        "terreno": {"rio": {"p": rio, "larg": RIO_LARG, "fundo": 2.2, "agua": 1.5}, "morros": MORROS, "rios": [{"p": [[round(a, 2), round(b, 2)] for a, b in pts], "larg": lg, "fundo": 1.6} for pts, lg in RIOS],
                    "lagos": [{"p": list(c), "raio": r, "fundo": 2.4} for c, r in LAGOS]}}
+# 27/12: nada de árvore nem moita no meio da trilha
+def _no_caminho(p):
+    if not p["m"].startswith("veg:"):
+        return False
+    for r in out["ruas"]:
+        meia = r.get("larg", r.get("w", 4)) / 2 - 0.2
+        for a, b in zip(r["p"], r["p"][1:]):
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            q = dx * dx + dy * dy
+            t = max(0, min(1, ((p["p"][0] - a[0]) * dx + (p["p"][1] - a[1]) * dy) / q)) if q else 0
+            if math.hypot(p["p"][0] - a[0] - t * dx, p["p"][1] - a[1] - t * dy) < meia:
+                return True
+    return False
+out["props"] = [p for p in out["props"] if not _no_caminho(p)]
+
 json.dump(out, open(sys.argv[1] if len(sys.argv) > 1 else "assets/mapa/cidade.json", "w"))
 cont = {}
 for p in predios:

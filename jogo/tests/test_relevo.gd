@@ -71,8 +71,11 @@ func _init() -> void:
 	j.entrada["correr"] = false
 	j.entrada["move"] = Vector2(0, 1)
 	var mais_alto: float = -INF
-	for i in 60 * 16:
+	for i in 60 * 24:
 		await physics_frame
+		var falta: Vector3 = Bairro.ORIGEM + Vector3(topo.x, j.global_position.y - Bairro.ORIGEM.y, topo.y) - j.global_position
+		var livre: Vector3 = Planta.contorna(j.global_position, falta.normalized(), 0.45)  # tem árvore na encosta
+		j.camera.virar(atan2(-livre.x, -livre.z))
 		mais_alto = maxf(mais_alto, j.global_position.y)
 	j.entrada["move"] = Vector2.ZERO
 	ok(mais_alto > float(m.alt) * 0.8, "sobe o morro andando (chegou a %.1f m)" % mais_alto)

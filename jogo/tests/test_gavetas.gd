@@ -45,7 +45,7 @@ func _init() -> void:
 	var gavetas: Array[Node] = get_nodes_in_group("gavetas")
 	var cofres: Array = main.bairro.find_children("Cofre_*", "Bau", false, false)
 	ok(gavetas.size() > 50, "a cidade tem gavetas nos móveis (%d)" % gavetas.size())
-	ok(cofres.size() >= 5, "a cidade tem cofres trancados (%d)" % cofres.size())
+	ok(cofres.size() >= 3, "a cidade tem cofres trancados (%d)" % cofres.size())
 	# gaveta comum: abre e dá algo ou "nada"
 	var g: Gaveta = null
 	for n in gavetas:

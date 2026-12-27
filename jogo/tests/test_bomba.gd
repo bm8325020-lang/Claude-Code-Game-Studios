@@ -1,5 +1,5 @@
-# Bomba e portão blindado (07/11, dono: "pra raidar esse lugar vai ter que explodir o portão com a bomba").
-#   godot --headless --path . --fixed-fps 60 -s res://tests/test_bomba.gd
+# Bomba (C4): USAR arma no chão onde estiver; explode em BOMBA_T s, mata zumbi perto, fere quem não correu e não
+# pega quem correu. Portão blindado perto continua sendo arrombado (Porta.blindada).
 extends SceneTree
 
 var checks: int = 0
@@ -25,25 +25,31 @@ func _init() -> void:
 	main.iniciar_solo("Teste")
 	await frames(10)
 	main.controles.jogador = null
-	var b: Bairro = main.bairro
-	var portoes: Array = b.find_children("Portao_*", "Porta", false, false)
-	ok(portoes.size() == 4 and portoes.all(func(p: Porta) -> bool: return p.blindada), "quarentena tem 4 folhas de portão blindado")
-	var corvos: Array = b.pontos_raid.filter(func(r: Dictionary) -> bool: return r.tipo == "corvo")
-	ok(corvos.size() >= 13, "saqueadores dentro da quarentena e no mercado (%d)" % corvos.size())
+	for z in main.zumbis.get_children():
+		z.free()
 	var j: Jogador = main.jogador
-	j.vida = 100000
-	var p: Porta = portoes[1]
-	j.global_position = p.centro() + Vector3(0, 0.2, -1.5)
-	await frames(5)
-	p.alterna_por(j)
-	p.leva_soco(500)
-	ok(not p.aberta and not p.arrombada(), "USAR não abre e soco não quebra o portão blindado")
+	j.vida = 100
+	var aqui: Vector3 = j.global_position
+	var z := Zumbi.new()
+	z.tipo_fixo = "zumbi_policial"
+	z.position = aqui + Vector3(1.5, 0.1, 0)
+	main.zumbis.add_child(z)
+	var p := Porta.new()
+	p.blindada = true
+	p.position = aqui + Vector3(3.0, 0.0, 6.0)
+	main.add_child(p)
+	await frames(2)
+	z.set_physics_process(false)
+	ok(not j.mochila.tem("bomba"), "começa sem bomba")
 	j.mochila.adicionar("bomba", 1)
 	j.planta_bomba()
 	ok(not j.mochila.tem("bomba"), "a bomba sai da mochila ao armar")
-	await frames(int(60 * (Jogador.BOMBA_T + 0.8)))
-	ok(portoes.all(func(q: Porta) -> bool: return q.arrombada() and q.aberta), "a explosão arromba o portão inteiro")
-	await frames(60 * 3)
-	ok(portoes.all(func(q: Porta) -> bool: return q.aberta), "portão explodido não se conserta sozinho")
+	await frames(30)
+	ok(z.vida > 0 and not p.arrombada(), "não explode na hora: dá tempo de correr")
+	j.global_position = aqui + Vector3(-25, 0.3, 0)
+	await frames(int(60 * (Jogador.BOMBA_T + 0.3)))
+	ok(not is_instance_valid(z) or z.vida <= 0, "a explosão mata o zumbi do lado")
+	ok(j.vida > 60, "quem correu não se fere (vida %d)" % j.vida)
+	ok(p.arrombada() and p.aberta, "arromba o portão blindado perto")
 	print("%s: %d checks, %d falhas" % ["PASS" if falhas == 0 else "FAIL", checks, falhas])
 	quit(0 if falhas == 0 else 1)

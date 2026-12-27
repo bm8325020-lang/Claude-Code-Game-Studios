@@ -1,4 +1,4 @@
-# Fotos rápidas do jogo com a câmera do jogador em pontos dados: x,z,giro(graus),olhar(rad);... numa folha 2 por linha.
+# Fotos rápidas do jogo com a câmera do jogador em pontos dados: x,z,giro(graus),olhar(rad)[,altura];... numa folha 2 por linha.
 #   xvfb-run -a -s "-screen 0 1280x720x24" godot --path . --rendering-driver opengl3 --fixed-fps 60 -s res://tools/foto_vistas.gd -- saida.png "x,z,giro,olhar;..." [qualidade] [tempo do dia] [hud=0]
 extends SceneTree
 
@@ -30,6 +30,8 @@ func _init() -> void:
 		var v: PackedStringArray = vs[k].split(",")
 		var l := Vector2(float(v[0]), float(v[1]))
 		j.global_position = Bairro.ORIGEM + Vector3(l.x, main.bairro.altura(l) + 0.2, l.y)
+		if v.size() > 4:
+			j.global_position.y = Bairro.ORIGEM.y + float(v[4])
 		if Estacao.atual and Estacao.atual.dentro(j.global_position + Vector3.UP):
 			j.global_position.y = Estacao.atual.global_position.y + 0.2
 		for i in 100:

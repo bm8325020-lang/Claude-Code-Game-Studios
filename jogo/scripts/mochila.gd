@@ -47,7 +47,7 @@ const TEXTOS: Dictionary = {
 	"fita": "Fita cassete gravada pela Dra. Ruth Okafor: a prova do que a Halverson Agro fez. Junte as 5.",
 	"peca_radio": "Peça do rádio militar do Sargento Mercer. Com 3, dá para chamar o Exército do alto da torre.",
 	"diario": "Diário da Mia, sua irmã. A última página fala da quarentena.",
-	"bomba": "Explosivo plástico com relógio. USAR perto do portão blindado da quarentena: explode em %d s (saia de perto)." % int(Jogador.BOMBA_T),
+	"bomba": "Explosivo plástico com relógio. USAR arma no chão: explode em %d s e limpa tudo em volta. Corra! O barulho chama a mata inteira." % int(Jogador.BOMBA_T),
 	"taco_pregos": "Taco de beisebol com pregos e arame farpado. Lento, mas derruba.",
 	"chave": "Chave velha. Abre um armário de metal trancado (o bilhete perto dele diz onde ela estava).",
 	"comida": "Conserva sem rótulo. Enche a fome.",

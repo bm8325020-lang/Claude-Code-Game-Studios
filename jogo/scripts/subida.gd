@@ -12,6 +12,14 @@ var beira: float = 3.2  # m do meio de cima até a área de descer (14/11: torre
 
 
 func _ready() -> void:
+	# 27/12: a altura vinha do mapa (6 m) e o piso da torre está a 7: quem subia aparecia dentro dela e caía até o chão
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	if not is_inside_tree():
+		return
+	var h: Dictionary = get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(cima + Vector3(0, 4.0, 0), cima + Vector3(0, -1.5, 0), 1))
+	if not h.is_empty():
+		cima.y = (h.position as Vector3).y
 	_area(baixo + Vector3(0, 0.8, 0), Vector3(1.4, 1.6, 1.4)).body_entered.connect(_vai.bind(true))
 	_area(cima + lado * beira + Vector3(0, 0.8, 0), Vector3(1.2, 1.6, 1.2)).body_entered.connect(_vai.bind(false))
 	if Rede.servidor_sem_tela:

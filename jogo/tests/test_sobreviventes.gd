@@ -36,7 +36,7 @@ func _init() -> void:
 	var bilhetes: Array = s.get_tree().get_nodes_in_group("bilhetes")
 	ok(refugios.size() == Sobreviventes.N_REFUGIOS, "%d refúgios com barricada" % refugios.size())
 	ok(pixos.size() >= 10, "pichações nas fachadas (%d)" % pixos.size())
-	ok(bilhetes.size() >= 8, "bilhetes espalhados (%d)" % bilhetes.size())
+	ok(bilhetes.size() >= 7, "bilhetes espalhados (%d)" % bilhetes.size())
 	# bilhete: chegou perto, aparece na tela
 	var b: Node3D = bilhetes[0]
 	j.global_position = b.global_position + Vector3(0.5, 0.1, 0)

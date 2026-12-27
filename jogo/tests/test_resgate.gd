@@ -46,6 +46,7 @@ func _init() -> void:
 		z.free()
 	j.global_position = Vector3(40, 0.1, 40)
 	j.mochila.adicionar("municao", 30)
+	j.mochila.adicionar("bandagem", 2)  # arma e munição ficam com quem morre; o resto vai para o saco
 	# no grupo (de mentira: o servidor não acha os amigos perto) -> espera, depois o servidor nega -> morte normal
 	main._grupos_cli = {1: 1, 2: 1}
 	main.grupos.de = {1: 1, 2: 1}

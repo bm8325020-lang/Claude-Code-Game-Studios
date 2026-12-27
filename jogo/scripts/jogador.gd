@@ -1528,7 +1528,8 @@ func infecta(mais: float) -> void:
 	infeccao = minf(100.0, infeccao + mais)
 
 
-## Bomba (07/11, quarentena): perto de um portão blindado, gruda a bomba nele; explode em BOMBA_T s (servidor).
+## Bomba (07/11): gruda no portão blindado se houver um perto; senão fica no chão, aos pés. Explode em BOMBA_T s (servidor).
+## 27/12: antes só valia no portão da quarentena, que não existe na floresta (a loja vendia uma bomba inútil).
 const BOMBA_T: float = 5.0
 const BOMBA_PERTO: float = 4.0
 func planta_bomba() -> void:
@@ -1539,15 +1540,13 @@ func planta_bomba() -> void:
 		if p.blindada and not p.arrombada() and p.centro().distance_to(global_position) < BOMBA_PERTO:
 			alvo = p
 			break
-	if alvo == null:
-		item_pego.emit("bomba_longe", 0)
-		return
+	var onde: Vector3 = alvo.centro() if alvo else global_position + Vector3(0, 0.15, 0)
 	mochila.tirar("bomba", 1)  # shortcut: o servidor confia na mochila do cliente (como a chave); conferir quando a mochila for do servidor
 	var principal := get_tree().get_first_node_in_group("principal")
 	if not multiplayer.has_multiplayer_peer() or multiplayer.is_server():
-		principal.arma_bomba(alvo.centro())
+		principal.arma_bomba(onde)
 	else:
-		principal.pede_bomba.rpc_id(1, alvo.centro())
+		principal.pede_bomba.rpc_id(1, onde)
 	item_pego.emit("bomba", 0)
 
 

@@ -38,6 +38,7 @@ func _init() -> void:
 	await frames(5)
 	ok(get_nodes_in_group("suprimento").size() > caixas0, "socorro deixa a caixa marcada no mapa")
 	ok(_conta(main, func(z: Zumbi) -> bool: return z.horda == Zumbi.DO_MORTO) - mortos0 == Suprimento.CHAMADO_ZUMBIS, "socorro verdadeiro: zumbis em volta")
+	await frames(60)  # o sobrevivente do primeiro socorro ainda pode estar na fila
 	var corvos0: int = _conta(main, func(z: Zumbi) -> bool: return z.humano())
 	ok(main.suprimento.chamado(main, 1), "acha lugar para a emboscada")
 	await frames(5)

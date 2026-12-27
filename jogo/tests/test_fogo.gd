@@ -29,7 +29,7 @@ func _init() -> void:
 	for z in main.zumbis.get_children():
 		z.free()
 	var fogos: Array = main.bairro.find_children("*", "Fogo", false, false)
-	ok(fogos.any(func(f: Fogo) -> bool: return not f.coluna) and fogos.any(func(f: Fogo) -> bool: return f.coluna), "fogo nos barris e nas casas queimadas (%d)" % fogos.size())
+	ok(fogos.any(func(f: Fogo) -> bool: return not f.coluna) and fogos.size() >= 3, "fogo nos barris (%d)" % fogos.size())
 	var f := Fogo.new()
 	f.tamanho = 0.8
 	f.position = Vector3(50, 0, 50)

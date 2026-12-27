@@ -528,10 +528,13 @@ func arma_bomba(pos: Vector3) -> void:
 		var d: float = j.global_position.distance_to(pos)
 		if d < BOMBA_RAIO * 0.7 and j.vida > 0:
 			j.levar_dano(roundi(BOMBA_DANO * (1.0 - d / (BOMBA_RAIO * 0.7))), (j.global_position - pos).normalized() * 3.0)
+	for pz: Node3D in get_tree().get_nodes_in_group("paciente_zero"):
+		if pz.global_position.distance_to(pos) < BOMBA_RAIO:
+			pz.levar_golpe(BOMBA_DANO, pz.global_position - pos, null)  # não morre, mas cambaleia
 	for z: Node3D in get_tree().get_nodes_in_group("zumbis"):
 		var d: float = z.global_position.distance_to(pos)
 		if d < BOMBA_RAIO * 0.7 and z.vida > 0:
-			z.levar_golpe(roundi(BOMBA_DANO * 2 * (1.0 - d / (BOMBA_RAIO * 0.7))), z.global_position - pos, null)
+			z.levar_golpe(roundi(BOMBA_DANO * 5 * (1.0 - d / (BOMBA_RAIO * 0.7))), z.global_position - pos, null)
 	Zumbi.barulho(get_tree(), pos, 70.0)
 	_bomba_fx.rpc(pos, 1)
 
@@ -1618,7 +1621,7 @@ func _divide_peso(dt: float) -> void:
 # --- malha de navegação pronta (31/10: assar a cidade levava ~5 s no PC e bem mais no celular ao criar a sala) ---
 const NAV_PRONTA := "res://assets/mapa/nav_%s.res"
 const NAV_PEDACO: float = 250.0  # lado de cada pedaço da malha da cidade
-const NAV_VERSAO: int = 7  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
+const NAV_VERSAO: int = 8  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
 
 
 ## Usa a malha que vem pronta no APK se o mapa e as ruínas são os mesmos de quando foi assada; senão assa aqui.

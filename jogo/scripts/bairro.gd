@@ -2114,7 +2114,7 @@ func _gavetas_e_cofres() -> void:
 		var aqui: Vector3 = dentro_da(String(casa.name))
 		var longe: Array = casas.filter(func(c: Node3D) -> bool:
 			var d: float = (por_casa[c][0] as Gaveta).global_position.distance_to(aqui)
-			return c != casa and d > 25.0 and d < 90.0)
+			return c != casa and d > 25.0 and d < 520.0)  # floresta: casas longe umas das outras
 		if longe.is_empty():
 			continue
 		var outra: Node3D = longe[rng.randi() % longe.size()]

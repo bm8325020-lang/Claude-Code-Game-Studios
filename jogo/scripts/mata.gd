@@ -94,7 +94,7 @@ func _process(dt: float) -> void:
 	var f: Vector3 = -cam.global_basis.z
 	var ang: float = rad_to_deg(atan2(f.x, f.z))
 	var q: int = clampi(int(Config.v.get("qualidade", 1)), 0, 3)
-	var fechado: bool = Estacao.atual != null and is_instance_valid(Estacao.atual) and Estacao.atual.sem_vista(cam.global_position)
+	var fechado: bool = cam.global_position.y < Bairro.ORIGEM.y - 20.0 or Estacao.atual != null and is_instance_valid(Estacao.atual) and Estacao.atual.sem_vista(cam.global_position)
 	if fechado != _fechado:
 		_fechado = fechado
 		visible = not fechado
