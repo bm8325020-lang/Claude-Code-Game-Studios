@@ -97,8 +97,7 @@ func _solta(tipo: String, p: Vector2) -> void:
 			t.origin.y = 0.03
 			cor = Color(0.42, 0.33, 0.24).darkened(_rng.randf() * 0.3)
 		"corpo":
-			t.origin.y = 0.18
-			cor = [Color(0.12, 0.14, 0.12), Color(0.2, 0.2, 0.22)][_rng.randi() % 2]
+			t.origin.y = 0.11
 	t.origin.y += h
 	_guarda(tipo, t, cor)
 
@@ -133,7 +132,7 @@ func _poe_mato(p: Vector2) -> void:
 
 func _mancha(p: Vector2, tipo: String) -> void:
 	var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(0.7, 2.2)), Vector3(p.x, 0.045, p.y))
-	var cor: Color = {"oleo": Color(0.02, 0.02, 0.02, 0.8), "sangue": Color(0.18, 0.02, 0.01, 0.85)}[tipo]
+	var cor: Color = {"oleo": Color(0.02, 0.02, 0.02, 0.8), "sangue": Color(0.11, 0.012, 0.008, 0.88)}[tipo]
 	_guarda("mancha", t, cor)
 
 
@@ -194,33 +193,18 @@ func _prepara_malhas() -> void:
 	saco.rings = 4
 	var tabua := BoxMesh.new()
 	tabua.size = Vector3(1.4, 0.03, 0.14)
-	var corpo := CapsuleMesh.new()  # saco de corpo deitado
-	corpo.radius = 0.28
-	corpo.height = 1.85
-	corpo.radial_segments = 8
-	corpo.rings = 2
-	var deitado := ArrayMesh.new()  # a cápsula em pé deitada no chão
-	var arr: Array = corpo.get_mesh_arrays()
-	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
-	for i in v.size():
-		v[i] = Vector3(v[i].x, v[i].z * 0.6, v[i].y)
-		n[i] = Vector3(n[i].x, n[i].z, n[i].y).normalized()
-	arr[Mesh.ARRAY_VERTEX] = v
-	arr[Mesh.ARRAY_NORMAL] = n
-	arr[Mesh.ARRAY_TANGENT] = null
-	deitado.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mancha := QuadMesh.new()
 	mancha.size = Vector2(1, 1)
 	mancha.orientation = PlaneMesh.FACE_Y
 	var m_mancha := ShaderMaterial.new()
 	m_mancha.shader = Shader.new()
 	m_mancha.shader.code = MANCHA
+	m_mancha.set_shader_parameter("sujo", load("res://assets/texturas/sujeira.jpg"))
 	var m_mato := ShaderMaterial.new()
 	m_mato.shader = Shader.new()
 	m_mato.shader.code = MATO
 	_malhas = {"papel": [papel, cor, 25.0], "lata": [lata, cor, 18.0], "garrafa": [garrafa, cor, 18.0],
-		"saco": [saco, cor, 45.0], "tabua": [tabua, cor, 35.0], "corpo": [deitado, cor, 60.0],
+		"saco": [saco, cor, 45.0], "tabua": [tabua, cor, 35.0], "corpo": [Zumbi._cadaver(0), null, 40.0],
 		"mancha": [mancha, m_mancha, 35.0], "mato": [_tufo(), m_mato, 30.0]}
 	for esp: String in MATOS:  # cada malha já vem com o material de vento dela (sem material_override)
 		var ms: Array = Vegetacao.malhas(esp)
@@ -292,15 +276,16 @@ void fragment() {
 }"""
 
 const MANCHA := """shader_type spatial;
-render_mode blend_mix, depth_draw_never, cull_disabled, unshaded;
+render_mode blend_mix, depth_draw_never, cull_disabled, specular_disabled;
+uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
+varying vec2 semente;
+void vertex() { semente = fract(MODEL_MATRIX[3].xz * 0.37); }
 void fragment() {
 	vec2 c = UV - 0.5;
-	float ang = atan(c.y, c.x);
-	float borda = 0.38 + 0.07 * sin(ang * 5.0 + COLOR.r * 40.0) + 0.04 * sin(ang * 11.0);
-	float d = length(c);
-	if (d > borda) discard;
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a * smoothstep(borda, borda - 0.12, d);
+	float n = texture(sujo, UV * 0.5 + semente).r;  // borda rasgada pela textura (era um trevo)
+	float d = length(c) + (0.93 - n) * 0.8;
+	ALBEDO = COLOR.rgb * (0.7 + 0.5 * n);
+	ALPHA = COLOR.a * smoothstep(0.44, 0.34, d);
 }"""
 
 

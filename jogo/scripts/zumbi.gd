@@ -697,7 +697,58 @@ var _fala_lbl: Label3D  # nome "CORVO" em cima da cabeça
 var _avisou: bool = false  # já viu o alvo (atira logo, sem aviso)
 
 
+static var _sh_infectado: Array[Shader] = []
+
+
+## Pele e roupa de infectado (27/12): a textura do modelo de verdade (ferida, sangue, rasgo), com a pele cinza-esverdeada
+## e manchas de fungo. Antes o Estilo trocava tudo por uma cor lisa e o zumbi parecia uma pessoa de massinha.
+static func _infectado(orig: BaseMaterial3D, tom: int) -> ShaderMaterial:
+	if _sh_infectado.is_empty():
+		for corta: bool in [false, true]:
+			var sh := Shader.new()
+			sh.code = INFECTADO.replace("//CORTE", "if (t.a < 0.45) discard;" if corta else "").replace("//LADOS", "render_mode cull_disabled;" if corta else "")
+			_sh_infectado.append(sh)
+	var m := ShaderMaterial.new()
+	var cabelo: bool = orig.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or "Hair" in orig.resource_name
+	m.shader = _sh_infectado[1 if cabelo else 0]
+	m.set_shader_parameter("tex", orig.albedo_texture)
+	m.set_shader_parameter("sujo", load("res://assets/texturas/sujeira.jpg"))
+	m.set_shader_parameter("tinta", TINTAS[tom])
+	m.set_shader_parameter("semente", float(tom) * 0.37)
+	return m
+
+
+const INFECTADO := """shader_type spatial;
+//LADOS
+uniform sampler2D tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
+uniform vec3 tinta = vec3(0.8);
+uniform float semente = 0.0;
+void fragment() {
+	vec4 t = texture(tex, UV);
+	//CORTE
+	float l = dot(t.rgb, vec3(0.3, 0.55, 0.15));
+	float carne = smoothstep(0.05, 0.22, t.r - t.g) * smoothstep(0.45, 0.2, l) * smoothstep(0.52, 0.42, t.r);  // sangue e ferida (não o cabelo ruivo)
+	float claro = smoothstep(0.3, 0.6, l);                                      // pele
+	vec3 c = mix(t.rgb, vec3(l), 0.5);
+	c = mix(c, vec3(l) * vec3(0.72, 0.8, 0.7), claro * 0.8) * tinta;
+	c = mix(c, t.rgb * vec3(0.85, 0.28, 0.24), carne);
+	float s1 = texture(sujo, UV * 2.3 + semente).r;
+	float s2 = texture(sujo, UV * 0.8 + semente * 2.0).r;
+	c *= 0.45 + 0.6 * s1;
+	c = mix(c, vec3(0.13, 0.018, 0.014), smoothstep(0.8, 0.62, s1) * smoothstep(0.95, 0.8, s2) * 0.85);  // sangue seco respingado
+	float f = smoothstep(0.78, 0.62, s2 * 0.7 + s1 * 0.3);
+	c = mix(c, vec3(0.13, 0.12, 0.14) + vec3(0.12, 0.1, 0.12) * s1, f * 0.75);   // mofo do fungo
+	ALBEDO = c * 0.78;
+	ROUGHNESS = mix(0.95, 0.4, carne);
+	SPECULAR = 0.3;
+	RIM = 0.2;
+}"""
+
+
 func _suja(tom: int, cor: Color = Color.WHITE) -> void:
+	if Rede.servidor_sem_tela:
+		return
 	var suj: Texture2D = load("res://assets/texturas/sujeira.jpg")
 	for mi: MeshInstance3D in modelo.find_children("*", "MeshInstance3D", true, false):
 		if mi.mesh == null:
@@ -707,6 +758,11 @@ func _suja(tom: int, cor: Color = Color.WHITE) -> void:
 			if not orig is BaseMaterial3D:
 				continue
 			var chave: String = "%d_%d" % [orig.get_instance_id(), tom]
+			if tom >= 0 and (orig as BaseMaterial3D).albedo_texture:
+				if not _peles.has(chave):
+					_peles[chave] = _infectado(orig, tom)
+				mi.set_surface_override_material(i, _peles[chave])
+				continue
 			if not _peles.has(chave):
 				var m: BaseMaterial3D = (orig as BaseMaterial3D).duplicate()
 				m.albedo_color = m.albedo_color * (TINTAS[tom] if tom >= 0 else cor)
@@ -2001,45 +2057,63 @@ func _poe_corpo() -> void:
 	add_child(corpo)
 	corpo.global_position = casa + modelo.global_basis.z * 0.75 + Vector3(0, 0.02, 0)
 	corpo.rotation.y = modelo.rotation.y + 1.3
-	var roupa := StandardMaterial3D.new()
-	roupa.albedo_color = Color(0.13, 0.14, 0.15)
-	roupa.roughness = 0.95
-	var pele := StandardMaterial3D.new()
-	pele.albedo_color = Color(0.42, 0.36, 0.32)
-	var sangue := StandardMaterial3D.new()
-	sangue.albedo_color = Color(0.09, 0.01, 0.01)
-	sangue.roughness = 0.25
-	# deitado de costas: tronco, cabeça, braços e pernas (cápsulas deitadas) numa poça escura e redonda
-	var partes: Array = [[Vector3(0, 0.13, 0), 0.17, 0.75, roupa, 0.0], [Vector3(0, 0.1, 0.52), 0.1, 0.2, pele, 0.0],
-		[Vector3(0.24, 0.07, 0.12), 0.06, 0.6, roupa, 0.5], [Vector3(-0.27, 0.07, 0.05), 0.06, 0.6, roupa, -0.7],
-		[Vector3(0.1, 0.08, -0.62), 0.08, 0.8, roupa, 0.12], [Vector3(-0.12, 0.08, -0.6), 0.08, 0.8, roupa, -0.2]]
-	for p: Array in partes:
-		var mi := MeshInstance3D.new()
-		var c := CapsuleMesh.new()
-		c.radius = p[1]
-		c.height = maxf(p[2], p[1] * 2.0)
-		c.radial_segments = 8  # anti-lag 06/11: o padrão (64 x 8) eram ~1000 triângulos por pedaço
-		c.rings = 2
-		mi.mesh = c
-		mi.material_override = p[3]
-		mi.position = p[0]
-		mi.rotation = Vector3(PI * 0.5, p[4], 0)
-		corpo.add_child(mi)
+	var n: int = absi(hash(String(name) + "morto")) % CADAVERES.size()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _cadaver(n)
+	mi.position.y = 0.1
+	corpo.add_child(mi)
 	var poca := MeshInstance3D.new()
-	var cil := CylinderMesh.new()
-	cil.top_radius = 0.7
-	cil.bottom_radius = 0.7
-	cil.height = 0.01
-	poca.mesh = cil
-	poca.material_override = sangue
-	poca.position = Vector3(0.1, 0.006, 0.15)
-	cil.radial_segments = 12
-	cil.rings = 1
-	poca.scale = Vector3(1.0, 1.0, 1.4)
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(2.6, 2.6)
+	poca.mesh = pl
+	poca.material_override = _mat_poca()
+	poca.position = Vector3(0.0, 0.04, -0.2)
+	poca.rotation.y = float(n) * 2.0
 	corpo.add_child(poca)
-	for g: GeometryInstance3D in corpo.find_children("*", "GeometryInstance3D", true, false):
+	for g: GeometryInstance3D in [mi, poca]:
 		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		g.visibility_range_end = 45.0
+		g.visibility_range_end = 32.0
+		g.set_meta("sem_estilo", true)
+
+
+## Quem está morto no chão: malha parada (tools/assets/cadaver.gd) com a pele do infectado, dividida entre todos.
+const CADAVERES: Array[String] = ["zr_lb_homem", "zr_lb_mulher"]
+static var _malha_cadaver: Dictionary = {}
+static var _poca: ShaderMaterial
+
+
+static func _cadaver(n: int) -> Mesh:
+	if not _malha_cadaver.has(n):
+		var m: ArrayMesh = (load("res://assets/zumbis/cadaver_%d.res" % n) as ArrayMesh).duplicate()
+		var b: Node3D = Anims.boneco(CADAVERES[n])
+		var s: int = 0
+		for mi: MeshInstance3D in b.find_children("*", "MeshInstance3D", true, false):
+			for k in mi.mesh.get_surface_count():
+				m.surface_set_material(s, _infectado(mi.mesh.surface_get_material(k), 1))
+				s += 1
+		b.free()
+		_malha_cadaver[n] = m
+	return _malha_cadaver[n]
+
+
+static func _mat_poca() -> ShaderMaterial:
+	if _poca == null:
+		_poca = ShaderMaterial.new()
+		_poca.shader = Shader.new()
+		_poca.shader.code = """shader_type spatial;
+render_mode blend_mix, depth_draw_never;
+uniform sampler2D sujo : filter_linear_mipmap, repeat_enable;
+void fragment() {
+	vec2 c = UV - 0.5;
+	float n = texture(sujo, UV * 0.6 + 0.2).r;
+	float d = length(c) + (0.93 - n) * 0.9 + 0.05 * sin(atan(c.y, c.x) * 5.0);
+	ALBEDO = mix(vec3(0.07, 0.008, 0.006), vec3(0.14, 0.02, 0.012), smoothstep(0.15, 0.4, d));
+	ALPHA = smoothstep(0.42, 0.33, d) * 0.92;
+	ROUGHNESS = 0.45;
+	SPECULAR = 0.2;
+}"""
+		_poca.set_shader_parameter("sujo", load("res://assets/texturas/sujeira.jpg"))
+	return _poca
 
 
 func _forma_deitada(sim: bool) -> void:

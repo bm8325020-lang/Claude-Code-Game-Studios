@@ -1341,7 +1341,7 @@ func _carros() -> void:
 			pontos_zumbi.append(ORIGEM + Vector3(p.x, 0.1, p.y) + Vector3(d.y, 0, -d.x) * 3.0)
 
 
-const TINTA_VEICULO: Dictionary = {"queimado": Color(0.42, 0.36, 0.34)}
+const TINTA_VEICULO: Dictionary = {"ferrugem": Color(0.62, 0.55, 0.5), "carcaca": Color(0.62, 0.55, 0.5), "queimado": Color(0.42, 0.36, 0.34)}
 var _tintas: Dictionary = {}  # material do arquivo -> cópia tingida
 
 
@@ -1359,12 +1359,15 @@ func _veiculo(arq: String, cor: Color) -> Node3D:
 			m.rotation.y = PI * 0.5
 		if TINTA_VEICULO.has(nome):  # 07/11: a ferrugem do queimado vinha laranja-lava; escurece (material dividido entre as cópias)
 			for mi: MeshInstance3D in m.find_children("*", "MeshInstance3D", true, false):
+				mi.set_meta("sem_estilo", true)  # 27/12: sucata com a ferrugem de verdade (em cor lisa ficava rosa)
 				for k in mi.mesh.get_surface_count():
 					var orig: Material = mi.mesh.surface_get_material(k)
 					if orig is BaseMaterial3D:
 						if not _tintas.has(orig):
 							var t: BaseMaterial3D = orig.duplicate()
 							t.albedo_color *= TINTA_VEICULO[nome]
+							t.metallic = 0.0  # sem reflexo no celular o metal ficava preto
+							t.metallic_texture = null
 							_tintas[orig] = t
 						mi.set_surface_override_material(k, _tintas[orig])
 		raiz.add_child(m)

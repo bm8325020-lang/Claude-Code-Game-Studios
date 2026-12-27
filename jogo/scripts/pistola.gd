@@ -363,7 +363,7 @@ static func marca(arvore: SceneTree, ponto: Vector3, normal: Vector3, tipo: Stri
 
 
 const MARCA := """shader_type spatial;
-render_mode blend_mix, depth_draw_never, unshaded;
+render_mode blend_mix, depth_draw_never, specular_disabled;
 uniform vec4 cor : source_color;
 uniform bool furo;
 void fragment() {
@@ -374,9 +374,11 @@ void fragment() {
 		ALBEDO = mix(cor.rgb, vec3(0.35, 0.33, 0.3), smoothstep(0.18, 0.45, d));  // buraco escuro e borda lascada
 		ALPHA = cor.a * (1.0 - smoothstep(0.42, 0.5, d));
 	} else {
+		vec2 g = floor(UV * 9.0);  // borda e gotas sorteadas por quadradinho
+		vec2 r = fract(sin(vec2(dot(g, vec2(12.9, 78.2)), dot(g, vec2(39.3, 11.1)))) * 43758.5);
 		float a = atan(c.y, c.x);
-		float borda = 0.25 + 0.08 * sin(a * 7.0 + UV.x * 3.0) + 0.05 * sin(a * 13.0);
-		float pingo = step(length(c - vec2(0.3 * cos(a * 3.0), 0.3 * sin(a * 5.0)) * 0.9), 0.05);  // gotas em volta
+		float borda = 0.2 + 0.05 * sin(a * 3.0 + 1.0) + 0.035 * sin(a * 8.0 + 2.0) + 0.02 * sin(a * 17.0);
+		float pingo = step(length(fract(UV * 9.0) - 0.3 - r * 0.4), 0.28 * r.x) * step(d, 0.46) * step(0.45, r.y);
 		if (d > borda && pingo < 0.5) discard;
 		ALBEDO = cor.rgb;
 		ALPHA = cor.a;
