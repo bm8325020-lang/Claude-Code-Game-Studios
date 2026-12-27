@@ -234,8 +234,14 @@ static func _lote(b: Bairro, modelo: String, pedacos: Dictionary) -> void:
 		cena.free()
 	else:
 		return
+	if modelo.begins_with("veg:") and b.mata:  # 27/12: quem desenha a mata é a Mata, em volta da câmera
+		var todas: Array = []
+		for ts2: Array in pedacos.values():
+			todas.append_array(ts2)
+		b.mata.poe(modelo.substr(4), malhas, todas)
+		malhas = []
 	# 07/11 anti-travamento: árvore grande com versão de longe vai em quadrados de SUB m: perto a inteira, longe a leve
-	var leves: Array = Vegetacao.malhas(modelo.substr(4) + "_lod") if modelo.begins_with("veg:") and not pequena and not Rede.servidor_sem_tela else []
+	var leves: Array = Vegetacao.malhas(modelo.substr(4) + "_lod") if not malhas.is_empty() and modelo.begins_with("veg:") and not pequena and not Rede.servidor_sem_tela else []
 	if not leves.is_empty():
 		var perto: float = float(Config.qualidade().detalhe) * 1.5 + SUB * 0.71
 		var fim: float = float(Config.qualidade().longe) * 0.6 + SUB * 0.71  # 13/11 floresta densa: a névoa da mata esconde além disso

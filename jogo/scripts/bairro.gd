@@ -172,6 +172,11 @@ func _ready() -> void:
 				pontos_zumbi.append(ORIGEM + mk.position + Vector3(cos(a), 0, sin(a)) * 9.0 + Vector3(0, 0.1, 0))
 	for f: Dictionary in dados.get("frestas", []):
 		_fresta(Vector2(f.a[0], f.a[1]), Vector2(f.b[0], f.b[1]), float(f.larg))
+	if not Rede.servidor_sem_tela:
+		mata = Mata.new()  # 27/12: desenha a mata em volta da câmera
+		mata.name = "Mata"
+		mata.bairro = self
+		add_child(mata)
 	Planta.monta(self, dados)  # muros, árvores e peças de rua, praça, faixas, postes com fiação, carros, capital ao longe
 	_monta_coleta(dados)
 	_borda()
@@ -1840,6 +1845,7 @@ var entrada_dir: Vector3 = Vector3.FORWARD
 
 ## 14/11 (dono: item 5, começo sem missão): acampamento destruído na beira de uma trilha no meio da mata, onde quem
 ## chega acorda. Ninguém diz o que fazer: barraca caída, fogueira apagada, um bilhete e uma pilha; a trilha leva à vila.
+var mata: Mata
 var inicio_pos: Vector3 = Vector3.INF
 var inicio_dir: Vector3 = Vector3.FORWARD
 
@@ -1914,7 +1920,7 @@ func _estacao(dados: Dictionary) -> void:
 	var p := Vector2(e.p[0], e.p[1])
 	var est := Estacao.new()
 	est.name = "Estacao"
-	est.position = Vector3(p.x, altura(p), p.y)
+	est.position = Vector3(p.x, altura(p) + 0.08, p.y)  # piso acima da terra batida da clareira (aparecia por cima dele)
 	est.rotation.y = float(e.get("r", 0.0))
 	var canto := PackedVector2Array()
 	for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:

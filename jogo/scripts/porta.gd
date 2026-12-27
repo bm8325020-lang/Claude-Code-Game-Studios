@@ -93,6 +93,9 @@ func _ready() -> void:
 func _anima() -> void:
 	if _folha == null:
 		return
+	# aberta, a folha não segura ninguém (27/12): a navegação não sabe dela, e quem passava rente (jogador, zumbi, Paciente
+	# Zero) ficava enroscado na ponta
+	_folha.collision_layer = 0 if aberta else CAMADA
 	if _tw:
 		_tw.kill()
 	_tw = create_tween()

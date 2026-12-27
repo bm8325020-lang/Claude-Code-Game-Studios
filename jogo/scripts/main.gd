@@ -70,6 +70,7 @@ func _ready() -> void:
 	if Estilo.LIGADO and not Rede.servidor_sem_tela:
 		var grama := Grama.new()  # 13/11: grama de folhinhas em volta da câmera
 		grama.name = "Grama"
+		grama.add_to_group("grama")
 		grama.bairro = bairro
 		add_child(grama)
 	var fauna := Fauna.new()  # 13/11: lobo, javali e raposa na mata
@@ -1617,7 +1618,7 @@ func _divide_peso(dt: float) -> void:
 # --- malha de navegação pronta (31/10: assar a cidade levava ~5 s no PC e bem mais no celular ao criar a sala) ---
 const NAV_PRONTA := "res://assets/mapa/nav_%s.res"
 const NAV_PEDACO: float = 250.0  # lado de cada pedaço da malha da cidade
-const NAV_VERSAO: int = 6  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
+const NAV_VERSAO: int = 7  # subir ao mudar a pista ou o jeito de assar (3: escadas nos fundos dos sobrados)
 
 
 ## Usa a malha que vem pronta no APK se o mapa e as ruínas são os mesmos de quando foi assada; senão assa aqui.

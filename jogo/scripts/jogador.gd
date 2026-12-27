@@ -2666,6 +2666,8 @@ func _atualiza_lanterna() -> void:
 		lanterna_acesa = forca > 0.0
 		_passa_uv(get_process_delta_time())
 	_lanterna.light_color = Color(0.55, 0.25, 1.0) if uv else Color(1.0, 0.93, 0.8)
+	if local and Estacao.atual and is_instance_valid(Estacao.atual):
+		Estacao.atual.luz_uv(uv and forca > 0.0)
 	_lanterna.spot_range = UV_ALCANCE + 4.0 if uv else 38.0
 	if forca > 0.0 and is_multiplayer_authority():
 		carga = maxf(carga - PILHA_GASTO * (3.0 if uv else 1.0) * get_process_delta_time(), 0.0)

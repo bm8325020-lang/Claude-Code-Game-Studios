@@ -226,6 +226,17 @@ static func biblioteca_zumbi() -> AnimationLibrary:
 	return _lib_zumbi
 
 
+## Clipe .glb recuperado do pacote (tools/recupera_pck.gd): sem malha, os ossos vêm como nós ("mixamorig_Hips/mixamorig_Spine").
+## Aqui voltam a ser trilhas de osso ("Skeleton3D:mixamorig_Spine"), como nos .fbx.
+static func _no_esqueleto(a: Animation) -> Animation:
+	if a.get_track_count() == 0 or String(a.track_get_path(0)).begins_with("Skeleton3D"):
+		return a
+	a = a.duplicate(true)
+	for t in a.get_track_count():
+		a.track_set_path(t, NodePath("Skeleton3D:" + String(a.track_get_path(t)).get_file()))
+	return a
+
+
 static func _monta(clipes: Dictionary, nao_repete: Array[String]) -> AnimationLibrary:
 	var lib := AnimationLibrary.new()
 	var cache: Dictionary = _cache
@@ -238,7 +249,7 @@ static func _monta(clipes: Dictionary, nao_repete: Array[String]) -> AnimationLi
 				cache[c[0]] = Retarget.converte(String(c[0]).get_slice(":", 1))
 			else:
 				var cena: Node = (load(arquivo(c[0])) as PackedScene).instantiate()
-				cache[c[0]] = (cena.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation("mixamo_com")
+				cache[c[0]] = _no_esqueleto((cena.find_children("*", "AnimationPlayer", true, false)[0] as AnimationPlayer).get_animation("mixamo_com"))
 				cena.free()
 		var a: Animation = _corta(cache[c[0]], c[1], c[2])
 		_no_lugar(a)
@@ -304,6 +315,7 @@ static func _amostra(a: Animation, t: int, tempo: float) -> Variant:
 # tira o deslocamento do quadril no chão (o clipe anda no lugar; quem move é o CharacterBody3D)
 # o quadril sobe ao longo do clipe (pendurado → em pé em cima): o corpo do jogador já sobe junto, então tira a
 # subida em linha reta (fica só o balanço do quadril), começando na altura em pé
+const QUADRIL_EM_PE: float = 0.88  # m, no X Bot
 static func _tira_subida(a: Animation) -> void:
 	var tp: int = a.find_track(NodePath(QUADRIL), Animation.TYPE_POSITION_3D)
 	var n: int = a.track_get_key_count(tp) if tp >= 0 else 0
@@ -314,7 +326,7 @@ static func _tira_subida(a: Animation) -> void:
 	for k in n:
 		var p: Vector3 = a.track_get_key_value(tp, k)
 		var t: float = a.track_get_key_time(tp, k) / a.length
-		a.track_set_key_value(tp, k, Vector3(p.x, p.y - (y1 - y0) * t + (y1 - y0), p.z))
+		a.track_set_key_value(tp, k, Vector3(p.x, p.y - y0 - (y1 - y0) * t + QUADRIL_EM_PE, p.z))
 
 
 static func _no_lugar(a: Animation) -> void:
